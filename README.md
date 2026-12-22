@@ -2,14 +2,15 @@
 
 Loja virtual de código aberto para o Brasil, que você instala no seu próprio servidor.
 
-> **Em desenvolvimento.** Hoje existem a base do projeto e o painel, com login e cadastro de
-> produtos. A loja ainda não mostra os produtos, e não dá para vender com ela.
+> **Em desenvolvimento.** O painel cadastra os produtos, e a loja mostra o catálogo com o tema
+> e as cores que você escolher. Ainda não há carrinho nem pagamento: o botão do produto leva
+> ao WhatsApp ou ao e-mail da loja.
 
 ## Plano da primeira versão
 
 - [x] Monorepo, login do painel, CI e deploy
 - [x] Produtos com variações, imagens e estoque
-- [ ] Loja com três temas e cores personalizáveis
+- [x] Loja com três temas e cores personalizáveis
 - [ ] Carrinho, pedidos, retirada e entrega por motoboy
 - [ ] Mercado Pago, com Pix e cartão
 - [ ] Frete pelo Melhor Envio
@@ -48,6 +49,13 @@ docker compose exec api node dist/seed.js
 
 A loja abre em http://localhost:8097 e o painel em http://localhost:8098. Para publicar em
 uma VPS, veja [deploy/README.md](deploy/README.md).
+
+## Aparência e dados da loja
+
+No painel, em **Loja**, você define o nome, o tema (Essencial, Ateliê ou Feira), a cor dos
+botões e a do fundo, com prévia antes de salvar. As outras cores são calculadas para o texto
+continuar legível. CPF ou CNPJ, endereço, contato e trocas aparecem no rodapé; o que ficar em
+branco não aparece.
 
 ## Fotos no Cloudflare R2
 

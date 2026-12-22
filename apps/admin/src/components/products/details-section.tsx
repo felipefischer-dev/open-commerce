@@ -1,5 +1,5 @@
 import { FormField, TextareaField } from "@/components/form-field";
-import { FormSection } from "@/components/products/form-section";
+import { FormSection } from "@/components/form-section";
 import type { ProductFormApi } from "@/hooks/use-product-form";
 import { tidyPrice } from "@/lib/numbers";
 import { DESCRIPTION_MAX_LENGTH, NAME_MAX_LENGTH } from "@/lib/product-limits";

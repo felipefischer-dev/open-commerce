@@ -1,22 +1,57 @@
 @import "tailwindcss";
 @import "@fontsource-variable/instrument-sans";
+/* O navegador só baixa a fonte que o tema usa. */
+@import "@fontsource-variable/newsreader";
+@import "@fontsource-variable/bricolage-grotesque";
 
+@custom-variant atelier (&:is([data-theme="atelier"] *));
+@custom-variant market (&:is([data-theme="market"] *));
+
+/* Os valores vêm de storeStyle, em @open-commerce/shared, no elemento html. */
 @theme inline {
   --font-sans: "Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-display);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-border: var(--primary-border);
+  --color-input: var(--input);
 }
 
-:root {
-  color-scheme: light;
-  --background: #ffffff;
-  --foreground: #18222d;
-  --muted-foreground: #55616e;
+@utility page {
+  width: 100%;
+  max-width: 76rem;
+  margin-inline: auto;
+  padding-inline: 1rem;
+
+  @variant sm {
+    padding-inline: 1.5rem;
+  }
+}
+
+@utility photo-ratio {
+  aspect-ratio: var(--photo-ratio);
 }
 
 @layer base {
+  * {
+    border-color: var(--border);
+  }
+
   body {
     @apply bg-background font-sans text-foreground antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 }

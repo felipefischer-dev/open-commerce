@@ -1,4 +1,4 @@
-/** O que se perde, ou fica pela metade, ao sair da tela do produto. */
+/** O que se perde, ou fica pela metade, ao sair de um formulário. */
 export interface PendingWork {
   edits: boolean;
   descriptions: boolean;
@@ -17,7 +17,7 @@ export function hasPendingWork(pending: PendingWork): boolean {
 
 export function leaveQuestion(pending: PendingWork): LeaveQuestion {
   const reasons = [
-    pending.edits && "As alterações deste produto ainda não foram salvas.",
+    pending.edits && "As alterações desta página ainda não foram salvas.",
     pending.descriptions &&
       "Há descrições de fotos que ainda não foram salvas.",
     pending.uploading &&

@@ -6,7 +6,7 @@ import { Plus } from "lucide-react";
 import { useState } from "react";
 import { type Confirmation, ConfirmDialog } from "@/components/confirm-dialog";
 import { FieldError } from "@/components/field-error";
-import { FormSection } from "@/components/products/form-section";
+import { FormSection } from "@/components/form-section";
 import { OptionEditor } from "@/components/products/option-editor";
 import { StockLoss } from "@/components/products/stock-loss";
 import { Button } from "@/components/ui/button";

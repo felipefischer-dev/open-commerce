@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 import { FormField } from "@/components/form-field";
-import { FormSection } from "@/components/products/form-section";
+import { FormSection } from "@/components/form-section";
 import { Button } from "@/components/ui/button";
 import type { ProductFormApi } from "@/hooks/use-product-form";
 import { isPackageEmpty, type PackageState } from "@/lib/product-form";

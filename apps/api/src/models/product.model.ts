@@ -69,6 +69,7 @@ export class ProductPackage {
 
 @index({ slug: 1 }, { unique: true })
 @index({ updatedAt: -1, _id: -1 })
+@index({ status: 1, createdAt: -1, _id: -1 })
 @modelOptions({
   schemaOptions: { timestamps: true, collection: "products" },
 })

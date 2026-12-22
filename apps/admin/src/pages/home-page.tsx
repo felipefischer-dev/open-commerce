@@ -6,11 +6,17 @@ export function HomePage() {
     <section className="max-w-prose">
       <h1 className="text-2xl font-semibold">Sua loja está instalada</h1>
       <p className="mt-3 text-muted-foreground">
-        Comece pelos produtos: nome, preço, fotos, cores, tamanhos e estoque.
+        Cadastre os produtos e escolha a aparência da loja: nome, tema, cores e
+        contato.
       </p>
-      <Button asChild className="mt-6 h-11">
-        <Link to="/produtos">Ir para Produtos</Link>
-      </Button>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Button asChild className="h-11">
+          <Link to="/produtos">Ir para Produtos</Link>
+        </Button>
+        <Button asChild variant="outline" className="h-11">
+          <Link to="/loja">Personalizar a loja</Link>
+        </Button>
+      </div>
       <p className="mt-8 text-muted-foreground">
         Ainda usa a senha inicial?{" "}
         <Link

@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 const LINKS = [
   { to: "/", label: "Início", end: true },
   { to: "/produtos", label: "Produtos", end: false },
+  { to: "/loja", label: "Loja", end: true },
   { to: "/conta", label: "Conta", end: true },
 ] as const;
 
