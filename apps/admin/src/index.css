@@ -48,6 +48,11 @@
 }
 
 @layer base {
+  /* O campo com foco nunca fica escondido atrás da barra de salvar. */
+  html:has([data-save-bar]) {
+    scroll-padding-bottom: 8rem;
+  }
+
   * {
     @apply border-border;
   }

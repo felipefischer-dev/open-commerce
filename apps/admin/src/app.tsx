@@ -1,11 +1,22 @@
 import { useEffect } from "react";
-import { Navigate, Outlet, Route, Routes } from "react-router";
+import {
+  createBrowserRouter,
+  createRoutesFromElements,
+  Navigate,
+  Outlet,
+  Route,
+  redirect,
+  ScrollRestoration,
+} from "react-router";
+import { RouterProvider } from "react-router/dom";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { ApiError, getToken, messageFrom } from "@/lib/api";
 import { AccountPage } from "@/pages/account-page";
 import { HomePage } from "@/pages/home-page";
 import { LoginPage } from "@/pages/login-page";
+import { EditProductPage, NewProductPage } from "@/pages/product-page";
+import { ProductsPage } from "@/pages/products-page";
 import { endSession, useMe } from "@/queries/auth.queries";
 
 function GuestOnly() {
@@ -40,17 +51,43 @@ function RequireAuth() {
   );
 }
 
-export function App() {
+function Root() {
   return (
-    <Routes>
+    <>
+      <Outlet />
+      <ScrollRestoration />
+    </>
+  );
+}
+
+/**
+ * Sair é uma rota, e não um clique que apaga a sessão: assim um formulário com
+ * alterações não salvas pergunta antes, enquanto a sessão ainda vale.
+ */
+function signOut(): Response {
+  endSession();
+  return redirect("/login");
+}
+
+const router = createBrowserRouter(
+  createRoutesFromElements(
+    <Route element={<Root />}>
       <Route element={<GuestOnly />}>
         <Route path="/login" element={<LoginPage />} />
       </Route>
       <Route element={<RequireAuth />}>
         <Route path="/" element={<HomePage />} />
+        <Route path="/produtos" element={<ProductsPage />} />
+        <Route path="/produtos/novo" element={<NewProductPage />} />
+        <Route path="/produtos/:id" element={<EditProductPage />} />
         <Route path="/conta" element={<AccountPage />} />
       </Route>
+      <Route path="/sair" loader={signOut} element={null} />
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
-  );
+    </Route>,
+  ),
+);
+
+export function App() {
+  return <RouterProvider router={router} />;
 }

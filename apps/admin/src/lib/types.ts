@@ -1,4 +1,8 @@
-import type { UserRole } from "@open-commerce/shared";
+import type {
+  ProductAvailability,
+  ProductStatus,
+  UserRole,
+} from "@open-commerce/shared";
 
 export interface User {
   id: string;
@@ -10,4 +14,67 @@ export interface User {
 export interface AuthSession {
   token: string;
   user: User;
+}
+
+export interface ProductImage {
+  id: string;
+  url: string;
+  thumbUrl: string;
+  width: number;
+  height: number;
+  alt: string;
+}
+
+export interface ProductOption {
+  name: string;
+  values: string[];
+}
+
+export interface ProductVariant {
+  id: string;
+  /** Um valor por opção, na ordem de `options`. Vazio em produto sem opções. */
+  optionValues: string[];
+  /** null usa o preço do produto. */
+  priceCents: number | null;
+  stock: number;
+  active: boolean;
+}
+
+export interface ProductPackage {
+  weightGrams: number;
+  widthCm: number;
+  heightCm: number;
+  lengthCm: number;
+}
+
+export interface Product {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  status: ProductStatus;
+  availability: ProductAvailability;
+  priceCents: number;
+  productionDays: number;
+  package: ProductPackage | null;
+  options: ProductOption[];
+  variants: ProductVariant[];
+  images: ProductImage[];
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductSummary {
+  id: string;
+  name: string;
+  status: ProductStatus;
+  availability: ProductAvailability;
+  minPriceCents: number;
+  maxPriceCents: number;
+  /** null em produto sob encomenda. */
+  totalStock: number | null;
+  activeVariantCount: number;
+  thumbUrl: string | null;
+  updatedAt: string;
 }

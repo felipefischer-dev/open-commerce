@@ -1,6 +1,7 @@
 {
   "extends": "@open-commerce/tsconfig/react.json",
   "compilerOptions": {
+    "types": ["vite/client", "node"],
     "paths": {
       "@/*": ["./src/*"]
     }

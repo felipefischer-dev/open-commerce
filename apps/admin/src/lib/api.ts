@@ -16,6 +16,11 @@ export class ApiError extends Error {
   }
 }
 
+/** Endereço completo de um arquivo servido pela API, como "/media/foto.webp". */
+export function mediaUrl(path: string): string {
+  return `${apiUrl}${path}`;
+}
+
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
@@ -23,6 +28,11 @@ export function getToken(): string | null {
 export function setToken(token: string | null): void {
   if (token) localStorage.setItem(TOKEN_KEY, token);
   else localStorage.removeItem(TOKEN_KEY);
+}
+
+function encodeBody(body: unknown): BodyInit | undefined {
+  if (body === undefined) return undefined;
+  return body instanceof FormData ? body : JSON.stringify(body);
 }
 
 async function errorMessage(response: Response): Promise<string> {
@@ -43,7 +53,8 @@ export async function apiFetch<T>(
   options?: { method?: string; body?: unknown },
 ): Promise<T> {
   const headers = new Headers();
-  if (options?.body !== undefined)
+  // Em FormData, quem define o content-type (com o boundary) é o navegador.
+  if (options?.body !== undefined && !(options.body instanceof FormData))
     headers.set("content-type", "application/json");
 
   const token = getToken();
@@ -54,8 +65,7 @@ export async function apiFetch<T>(
     response = await fetch(`${apiUrl}${path}`, {
       method: options?.method ?? "GET",
       headers,
-      body:
-        options?.body === undefined ? undefined : JSON.stringify(options.body),
+      body: encodeBody(options?.body),
     });
   } catch {
     throw new ApiError(FALLBACK_ERROR, 0);

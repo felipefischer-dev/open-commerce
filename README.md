@@ -2,13 +2,13 @@
 
 Loja virtual de código aberto para o Brasil, que você instala no seu próprio servidor.
 
-> **Em desenvolvimento.** Hoje existem a base do projeto e o login do painel. Ainda não dá
-> para vender com ela.
+> **Em desenvolvimento.** Hoje existem a base do projeto e o painel, com login e cadastro de
+> produtos. A loja ainda não mostra os produtos, e não dá para vender com ela.
 
 ## Plano da primeira versão
 
 - [x] Monorepo, login do painel, CI e deploy
-- [ ] Produtos com variações, imagens e estoque
+- [x] Produtos com variações, imagens e estoque
 - [ ] Loja com três temas e cores personalizáveis
 - [ ] Carrinho, pedidos, retirada e entrega por motoboy
 - [ ] Mercado Pago, com Pix e cartão

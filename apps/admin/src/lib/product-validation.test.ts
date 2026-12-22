@@ -1,0 +1,127 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { ProductAvailability, ProductStatus } from "@open-commerce/shared";
+import {
+  addOption,
+  addValue,
+  emptyForm,
+  type ProductFormState,
+  patchOption,
+  patchVariant,
+  setAvailability,
+} from "@/lib/product-form";
+import { FIELD, validateProduct } from "@/lib/product-validation";
+
+const VALID: ProductFormState = {
+  ...emptyForm(),
+  name: "Camiseta",
+  price: "59,90",
+};
+
+function fields(state: ProductFormState): string[] {
+  return [...validateProduct(state).keys()];
+}
+
+function withValues(total: number, state = VALID, option = "cor") {
+  let next = addOption(state, option, option);
+  for (let index = 0; index < total; index += 1) {
+    next = addValue(next, option, `Valor ${index}`, `${option}${index}`);
+  }
+  return next;
+}
+
+test("nome e preço bastam para salvar", () => {
+  assert.deepEqual(fields(VALID), []);
+});
+
+test("os erros vêm na ordem da tela", () => {
+  const state = addOption(emptyForm(), "", "x");
+  assert.deepEqual(
+    fields({
+      ...state,
+      productionDays: "91",
+      package: { ...state.package, widthCm: "10" },
+    }),
+    [
+      FIELD.name,
+      FIELD.price,
+      FIELD.optionName("x"),
+      FIELD.optionDraft("x"),
+      FIELD.productionDays,
+      FIELD.package("weightGrams"),
+      FIELD.package("heightCm"),
+      FIELD.package("lengthCm"),
+    ],
+  );
+});
+
+test("limites do preço", () => {
+  assert.deepEqual(fields({ ...VALID, price: "0" }), [FIELD.price]);
+  assert.deepEqual(fields({ ...VALID, price: "100.000,00" }), []);
+  assert.deepEqual(fields({ ...VALID, price: "100.000,01" }), [FIELD.price]);
+});
+
+test("sob encomenda exige um dia e ignora o estoque", () => {
+  const state = setAvailability(
+    patchVariant(VALID, "", { stock: "x" }),
+    ProductAvailability.MADE_TO_ORDER,
+  );
+  assert.deepEqual(fields(state), [FIELD.productionDays]);
+  assert.deepEqual(fields({ ...state, productionDays: "0" }), [
+    FIELD.productionDays,
+  ]);
+  assert.deepEqual(fields({ ...state, productionDays: "1" }), []);
+});
+
+test("estoque e preço próprio são conferidos em cada combinação", () => {
+  let state = withValues(2);
+  state = patchVariant(state, "cor0", { stock: "" });
+  state = patchVariant(state, "cor1", { stock: "100.001", price: "abc" });
+  assert.deepEqual(fields(state), [
+    FIELD.variantStock("cor0"),
+    FIELD.variantStock("cor1"),
+    FIELD.variantPrice("cor1"),
+  ]);
+});
+
+test("valores e opções repetidos ignoram acentos e maiúsculas", () => {
+  let state = addOption(withValues(0, VALID, "Opção"), "OPCAO", "b");
+  state = addValue(state, "Opção", "Café", "v1");
+  state = addValue(state, "Opção", "CAFE", "v2");
+  state = addValue(state, "b", "P", "v3");
+  state = patchOption(state, "b", { draft: "p" });
+  assert.deepEqual(fields(state), [
+    FIELD.value("v2"),
+    FIELD.optionName("b"),
+    FIELD.optionDraft("b"),
+  ]);
+});
+
+test("mais de 100 combinações bloqueia sem conferir cada uma", () => {
+  assert.deepEqual(fields(withValues(10, withValues(10), "tam")), []);
+  assert.deepEqual(fields(withValues(6, withValues(20), "tam")), [
+    FIELD.combinations,
+  ]);
+});
+
+test("publicar exige uma combinação à venda; rascunho não", () => {
+  const off = patchVariant(withValues(1), "cor0", { active: false });
+  assert.deepEqual(fields(off), []);
+  assert.deepEqual(fields({ ...off, status: ProductStatus.PUBLISHED }), [
+    FIELD.variants,
+  ]);
+});
+
+test("embalagem inteira ou nenhuma, com medidas quebradas", () => {
+  const full = {
+    weightGrams: "1.500",
+    widthCm: "20,5",
+    heightCm: "3",
+    lengthCm: "200",
+  };
+  assert.deepEqual(fields({ ...VALID, package: full }), []);
+  assert.deepEqual(
+    fields({ ...VALID, package: { ...full, weightGrams: "30001" } }),
+    [FIELD.package("weightGrams")],
+  );
+});

@@ -1,29 +1,82 @@
-import { type ComponentProps, useId } from "react";
+import { type ComponentProps, type ReactNode, useId } from "react";
+import { FieldError } from "@/components/field-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { cn } from "@/lib/utils";
+
+interface FieldTexts {
+  label: ReactNode;
+  hint?: ReactNode;
+  error?: string;
+  labelClassName?: string;
+}
+
+function useFieldTexts({ label, hint, error, labelClassName }: FieldTexts) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
+  const describedBy = [hint && hintId, error && errorId].filter(Boolean);
+
+  return {
+    control: {
+      id,
+      "aria-describedby": describedBy.join(" ") || undefined,
+      "aria-invalid": error ? true : undefined,
+    },
+    label: (
+      <Label htmlFor={id} className={labelClassName}>
+        {label}
+      </Label>
+    ),
+    below: (
+      <>
+        <FieldError id={errorId} message={error} />
+        {hint ? (
+          <p id={hintId} className="text-sm text-muted-foreground">
+            {hint}
+          </p>
+        ) : null}
+      </>
+    ),
+  };
+}
 
 export function FormField({
   label,
   hint,
+  error,
+  labelClassName,
+  className,
   ...props
-}: ComponentProps<typeof Input> & { label: string; hint?: string }) {
-  const id = useId();
-  const hintId = `${id}-hint`;
-
+}: ComponentProps<typeof Input> & FieldTexts) {
+  const field = useFieldTexts({ label, hint, error, labelClassName });
   return (
-    <div className="space-y-2">
-      <Label htmlFor={id}>{label}</Label>
+    <div className="min-w-0 space-y-2">
+      {field.label}
       <Input
-        id={id}
-        aria-describedby={hint ? hintId : undefined}
-        className="h-11 bg-card"
+        {...field.control}
+        className={cn("h-11 bg-card", className)}
         {...props}
       />
-      {hint ? (
-        <p id={hintId} className="text-sm text-muted-foreground">
-          {hint}
-        </p>
-      ) : null}
+      {field.below}
+    </div>
+  );
+}
+
+export function TextareaField({
+  label,
+  hint,
+  error,
+  labelClassName,
+  ...props
+}: ComponentProps<typeof Textarea> & FieldTexts) {
+  const field = useFieldTexts({ label, hint, error, labelClassName });
+  return (
+    <div className="min-w-0 space-y-2">
+      {field.label}
+      <Textarea {...field.control} {...props} />
+      {field.below}
     </div>
   );
 }

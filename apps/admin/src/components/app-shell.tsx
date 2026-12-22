@@ -3,20 +3,15 @@ import { NavLink, Outlet, useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { endSession } from "@/queries/auth.queries";
 
 const LINKS = [
-  { to: "/", label: "Início" },
-  { to: "/conta", label: "Conta" },
+  { to: "/", label: "Início", end: true },
+  { to: "/produtos", label: "Produtos", end: false },
+  { to: "/conta", label: "Conta", end: true },
 ] as const;
 
 export function AppShell({ user }: { user: User }) {
   const navigate = useNavigate();
-
-  function logout(): void {
-    endSession();
-    navigate("/login", { replace: true });
-  }
 
   return (
     <div className="min-h-dvh">
@@ -27,11 +22,11 @@ export function AppShell({ user }: { user: User }) {
             aria-label="Principal"
             className="order-last flex w-full gap-1 sm:order-none sm:w-auto"
           >
-            {LINKS.map(({ to, label }) => (
+            {LINKS.map(({ to, label, end }) => (
               <NavLink
                 key={to}
                 to={to}
-                end
+                end={end}
                 className={({ isActive }) =>
                   cn(
                     "inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -49,7 +44,11 @@ export function AppShell({ user }: { user: User }) {
             <span className="hidden text-sm text-muted-foreground sm:inline">
               {user.name}
             </span>
-            <Button variant="ghost" className="min-h-11" onClick={logout}>
+            <Button
+              variant="ghost"
+              className="min-h-11"
+              onClick={() => navigate("/sair", { replace: true })}
+            >
               <LogOut aria-hidden />
               Sair
             </Button>
