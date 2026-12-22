@@ -38,6 +38,11 @@ const envSchema = z.object({
     .default("development"),
   ADMIN_ORIGIN: z.url("ADMIN_ORIGIN inválida").default("http://localhost:5173"),
   TRUST_PROXY: optionalEnvString,
+  R2_ACCOUNT_ID: optionalEnvString,
+  R2_BUCKET: optionalEnvString,
+  R2_ACCESS_KEY_ID: optionalEnvString,
+  R2_SECRET_ACCESS_KEY: optionalEnvString,
+  R2_ENDPOINT: optionalEnvString.pipe(z.url("R2_ENDPOINT inválida").optional()),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -48,3 +53,43 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+
+export interface StorageConfig {
+  bucket: string;
+  accessKeyId: string;
+  secretAccessKey: string;
+  endpoint: string;
+  forcePathStyle: boolean;
+}
+
+function loadStorageConfig(): StorageConfig | null {
+  const accountId = env.R2_ACCOUNT_ID;
+  const bucket = env.R2_BUCKET;
+  const accessKeyId = env.R2_ACCESS_KEY_ID;
+  const secretAccessKey = env.R2_SECRET_ACCESS_KEY;
+
+  if (!accountId && !bucket && !accessKeyId && !secretAccessKey) return null;
+  if (!accountId || !bucket || !accessKeyId || !secretAccessKey) {
+    const missing = Object.entries({
+      R2_ACCOUNT_ID: accountId,
+      R2_BUCKET: bucket,
+      R2_ACCESS_KEY_ID: accessKeyId,
+      R2_SECRET_ACCESS_KEY: secretAccessKey,
+    }).flatMap(([name, value]) => (value ? [] : [name]));
+    throw new Error(
+      `Configuração do R2 incompleta no arquivo .env. Falta: ${missing.join(", ")}. Preencha as quatro variáveis ou deixe todas em branco.`,
+    );
+  }
+
+  return {
+    bucket,
+    accessKeyId,
+    secretAccessKey,
+    endpoint:
+      env.R2_ENDPOINT ?? `https://${accountId}.r2.cloudflarestorage.com`,
+    forcePathStyle: env.R2_ENDPOINT !== undefined,
+  };
+}
+
+/** `null` quando o R2 não foi configurado: só o envio de fotos fica desligado. */
+export const storageConfig = loadStorageConfig();

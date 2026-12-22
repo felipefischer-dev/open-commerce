@@ -32,6 +32,8 @@ sudo chmod 600 /opt/open-commerce/.env
 
 No MongoDB Atlas, libere o IP da VPS em Network Access.
 
+Para enviar fotos, siga [Fotos no Cloudflare R2](../README.md#fotos-no-cloudflare-r2).
+
 ## 2. nginx e certificado
 
 Aponte o DNS dos dois endereços para a VPS e instale
