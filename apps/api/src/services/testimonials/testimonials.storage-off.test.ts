@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, test } from "node:test";
 import { TestimonialSource, UserRole } from "@open-commerce/shared";
 import type { FastifyInstance } from "fastify";
@@ -88,5 +89,25 @@ describe("depoimentos sem armazenamento de fotos", {
     assert.deepEqual(removed.json(), { ok: true });
     const list = await api.send("GET", "/testimonials");
     assert.deepEqual(list.json(), { enabled: true, items: [] });
+  });
+
+  test("remove a foto e o depoimento gravados quando havia armazenamento", async () => {
+    const { TestimonialModel } = await import(
+      "../../models/testimonial.model.js"
+    );
+    for (const path of ["/photo", ""]) {
+      const { _id } = await TestimonialModel.create({
+        name: "Cliente de teste",
+        text: "Texto de teste",
+        source: TestimonialSource.OTHER,
+        consentedAt: new Date(),
+        photo: { fileId: randomUUID(), width: 40, height: 20 },
+      });
+      const response = await api.send("DELETE", `/testimonials/${_id}${path}`);
+      assert.equal(response.statusCode, 200, response.body);
+      const stored = await TestimonialModel.findById(_id).lean();
+      assert.equal(stored?.photo ?? null, null);
+      assert.equal(stored === null, path === "");
+    }
   });
 });

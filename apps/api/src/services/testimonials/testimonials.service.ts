@@ -1,8 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { TestimonialSource } from "@open-commerce/shared";
-import { assertStorageEnabled, discardObjects } from "../../infra/storage.js";
+import {
+  assertStorageEnabled,
+  discardObjects,
+  isStorageEnabled,
+} from "../../infra/storage.js";
 import { processImage } from "../../internal/image-processing.js";
-import { uploadBoth } from "../../internal/photo-storage.js";
+import { deleteBoth, uploadBoth } from "../../internal/photo-storage.js";
 import {
   type Testimonial,
   TestimonialModel,
@@ -109,6 +113,10 @@ function testimonialNotFound() {
   return httpError(404, "Depoimento não encontrado");
 }
 
+function photoNotFound() {
+  return httpError(404, "Foto não encontrada");
+}
+
 /** `consent` não vai para o banco: o que fica é a data da confirmação. */
 function toFields(input: SaveTestimonialInput) {
   return {
@@ -122,6 +130,16 @@ function toFields(input: SaveTestimonialInput) {
 
 async function discardPhoto(photo: TestimonialPhoto | null): Promise<void> {
   if (photo) await discardObjects(Object.values(mediaKeys(photo.fileId)));
+}
+
+/**
+ * Para a remoção pedida pela loja: apaga antes de gravar no banco e lança se o
+ * R2 falhar. Depois da gravação o fileId se perderia, e a foto de quem retirou
+ * a autorização continuaria em `/media`. Com o R2 desligado nada é servido.
+ */
+async function erasePhoto(photo: TestimonialPhoto): Promise<void> {
+  if (isStorageEnabled()) await deleteBoth(mediaKeys(photo.fileId));
+  else await discardPhoto(photo);
 }
 
 async function isEnabled(): Promise<boolean> {
@@ -196,9 +214,16 @@ export async function setVisibility(
 }
 
 export async function remove(id: string): Promise<void> {
+  const current = await TestimonialModel.findOne({ _id: id }).lean();
+  if (!current) throw testimonialNotFound();
+  if (current.photo) await erasePhoto(current.photo);
+
   const removed = await TestimonialModel.findOneAndDelete({ _id: id }).lean();
   if (!removed) throw testimonialNotFound();
-  await discardPhoto(removed.photo);
+  // Um envio pode ter trocado a foto entre a leitura e a exclusão.
+  if (removed.photo?.fileId !== current.photo?.fileId) {
+    await discardPhoto(removed.photo);
+  }
 }
 
 /** `readPhoto` só roda depois das conferências que não dependem do arquivo. */
@@ -242,14 +267,23 @@ export async function savePhoto(
 }
 
 export async function removePhoto(id: string): Promise<TestimonialDto> {
-  const previous = await TestimonialModel.findOneAndUpdate(
-    { _id: id, photo: { $ne: null } },
+  const current = await TestimonialModel.findOne({ _id: id }).lean();
+  if (!current?.photo) throw photoNotFound();
+  await erasePhoto(current.photo);
+
+  const updated = await TestimonialModel.findOneAndUpdate(
+    { _id: id, "photo.fileId": current.photo.fileId },
     { $set: { photo: null } },
-    { returnDocument: "before" },
+    { returnDocument: "after" },
   ).lean();
-  if (!previous) throw httpError(404, "Foto não encontrada");
-  await discardPhoto(previous.photo);
-  return toTestimonial({ ...previous, photo: null });
+  if (updated) return toTestimonial(updated);
+  if (await TestimonialModel.exists({ _id: id, photo: { $ne: null } })) {
+    throw httpError(
+      409,
+      "A foto mudou enquanto era removida. Confira a atual.",
+    );
+  }
+  throw photoNotFound();
 }
 
 export * as TestimonialsService from "./testimonials.service.js";
