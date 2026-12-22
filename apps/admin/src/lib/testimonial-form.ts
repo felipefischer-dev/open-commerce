@@ -50,6 +50,21 @@ export function isDirty(
   );
 }
 
+/**
+ * O que fazer com uma leitura mais nova do depoimento:
+ * - `ignore`: os campos do formulário não mudaram na loja;
+ * - `reset`: mostra a leitura, porque não há nada digitado para perder;
+ * - `rebase`: mantém o que foi digitado e passa a comparar com a leitura.
+ */
+export function onNewerReading(
+  state: TestimonialFormState,
+  saved: TestimonialFormState,
+  fresh: TestimonialFormState,
+): "ignore" | "reset" | "rebase" {
+  if (!isDirty(fresh, saved)) return "ignore";
+  return isDirty(state, saved) ? "rebase" : "reset";
+}
+
 /** Na ordem da tela, para o foco ir ao primeiro erro. */
 export function validateTestimonial(
   state: TestimonialFormState,

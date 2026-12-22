@@ -3,6 +3,7 @@ import {
   emptyTestimonial,
   fromTestimonial,
   isDirty,
+  onNewerReading,
   type TestimonialField,
   type TestimonialFormState,
   toPayload,
@@ -39,12 +40,13 @@ export function useTestimonialForm(testimonial: Testimonial | null) {
     setSubmitted(false);
   }
 
-  // Uma leitura mais nova só entra se não houver nada digitado para perder.
   if (testimonial && testimonial !== latest) {
     setLatest(testimonial);
-    if (!dirty && isDirty(saved, fromTestimonial(testimonial))) {
-      reset(testimonial);
-    }
+    const fresh = fromTestimonial(testimonial);
+    const action = onNewerReading(state, saved, fresh);
+    if (action === "reset") reset(testimonial);
+    // Sem isto, voltar ao texto antigo pareceria não ter nada para salvar.
+    if (action === "rebase") setSaved(fresh);
   }
 
   useEffect(() => {

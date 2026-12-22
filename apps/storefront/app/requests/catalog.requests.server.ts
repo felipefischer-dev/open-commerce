@@ -1,6 +1,9 @@
 import { apiGet } from "@/lib/api.server";
 import type { CatalogPage, CatalogProduct, Testimonial } from "@/lib/types";
 
+/** A seção é opcional: não pode segurar a página inicial. */
+const TESTIMONIALS_TIMEOUT_MS = 2_000;
+
 export async function listProducts(page: string): Promise<CatalogPage> {
   return apiGet<CatalogPage>(
     `/catalog/products?page=${encodeURIComponent(page)}`,
@@ -15,7 +18,10 @@ export async function readProduct(slug: string): Promise<CatalogProduct> {
 
 /** Já vem sorteado pela API, uma ordem a cada leitura. */
 export async function listTestimonials(): Promise<Testimonial[]> {
-  return apiGet<Testimonial[]>("/catalog/testimonials");
+  return apiGet<Testimonial[]>(
+    "/catalog/testimonials",
+    TESTIMONIALS_TIMEOUT_MS,
+  );
 }
 
 export * as CatalogRequests from "./catalog.requests.server";

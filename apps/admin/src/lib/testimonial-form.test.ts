@@ -3,18 +3,33 @@ import { test } from "node:test";
 import { TestimonialSource } from "@open-commerce/shared";
 import {
   emptyTestimonial,
+  fromTestimonial,
   isDirty,
+  onNewerReading,
   remainingText,
   type TestimonialFormState,
   toPayload,
   validateTestimonial,
 } from "@/lib/testimonial-form";
+import type { Testimonial } from "@/lib/types";
 
 const valid: TestimonialFormState = {
   name: "Nome",
   text: "Texto",
   source: TestimonialSource.EMAIL,
   rating: 3,
+};
+
+const testimonial: Testimonial = {
+  id: "1",
+  name: "Nome",
+  text: "Texto",
+  source: TestimonialSource.EMAIL,
+  rating: 3,
+  visible: true,
+  photo: null,
+  consentedAt: "2026-01-02T12:00:00.000Z",
+  createdAt: "2026-01-01T12:00:00.000Z",
 };
 
 function errorsOf(changes: Partial<TestimonialFormState>, consent = true) {
@@ -95,10 +110,55 @@ test("qualquer campo mudado conta como alteração, e desfazer zera", () => {
   );
 });
 
+test("a edição parte dos quatro campos salvos, sem inventar nota", () => {
+  assert.deepEqual(fromTestimonial({ ...testimonial, rating: null }), {
+    name: "Nome",
+    text: "Texto",
+    source: TestimonialSource.EMAIL,
+    rating: null,
+  });
+});
+
+test("leitura nova entra no formulário sem alterações", () => {
+  const fresh = { ...valid, text: "Outro" };
+  assert.equal(onNewerReading(valid, valid, fresh), "reset");
+});
+
+test("leitura nova não apaga o digitado e vira a base da comparação", () => {
+  const typed = { ...valid, text: "Digitado" };
+  const fresh = { ...valid, text: "Outro" };
+  assert.equal(onNewerReading(typed, valid, fresh), "rebase");
+  assert.equal(isDirty(typed, fresh), true);
+});
+
+test("salvamento com a resposta perdida deixa de contar como alteração", () => {
+  const typed = { ...valid, text: "B" };
+  const fresh = { ...typed };
+  assert.equal(onNewerReading(typed, valid, fresh), "rebase");
+  assert.equal(isDirty(typed, fresh), false);
+  // Voltar ao texto antigo agora é uma alteração de verdade.
+  assert.equal(isDirty(valid, fresh), true);
+});
+
+test("mudança só na foto ou na visibilidade não mexe no formulário", () => {
+  const fresh = fromTestimonial({
+    ...testimonial,
+    visible: false,
+    photo: { url: "/foto", thumbUrl: "/mini", width: 800, height: 600 },
+  });
+  const typed = { ...valid, text: "Digitado" };
+  assert.equal(onNewerReading(valid, valid, fresh), "ignore");
+  assert.equal(onNewerReading(typed, valid, fresh), "ignore");
+});
+
 test("a contagem diz quanto resta ou quanto passou", () => {
   assert.equal(remainingText(""), "Restam 500 caracteres.");
   assert.equal(remainingText("a".repeat(499)), "Resta 1 caractere.");
   assert.equal(remainingText("a".repeat(500)), "Restam 0 caracteres.");
+  assert.equal(
+    remainingText(`  ${"a".repeat(500)}\n `),
+    "Restam 0 caracteres.",
+  );
   assert.equal(
     remainingText("a".repeat(502)),
     "Passou 2 caracteres do limite.",

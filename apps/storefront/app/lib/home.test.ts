@@ -5,30 +5,33 @@ import { loadHome } from "./home.server";
 import type { CatalogPage, Testimonial } from "./types";
 
 const catalog: CatalogPage = { items: [], page: 1, pageCount: 2 };
-const testimonials: Testimonial[] = [
-  {
-    id: "2",
-    name: "Nome",
-    text: "Texto",
-    rating: null,
-    source: TestimonialSource.OTHER,
-    photo: null,
-  },
-];
+// Fora de ordem de propósito: quem ordena é a API.
+const testimonials: Testimonial[] = ["2", "3", "1"].map((id) => ({
+  id,
+  name: "Nome",
+  text: "Texto",
+  rating: null,
+  source: TestimonialSource.OTHER,
+  photo: null,
+}));
 
-type Answer = () => Response | Promise<Response>;
+type Answer = (signal: AbortSignal) => Response | Promise<Response>;
 
-/** Responde no lugar da API e devolve os endereços pedidos. */
+/** Responde no lugar da API e devolve os pedidos feitos. */
 function stubApi(answers: { products: Answer; testimonials: Answer }) {
-  const paths: string[] = [];
-  mock.method(globalThis, "fetch", async (url: string) => {
-    const { pathname } = new URL(url);
-    paths.push(pathname);
-    return pathname === "/catalog/testimonials"
-      ? answers.testimonials()
-      : answers.products();
-  });
-  return paths;
+  const requests: { path: string; signal: AbortSignal }[] = [];
+  mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, { signal }: { signal: AbortSignal }) => {
+      const { pathname, search } = new URL(url);
+      requests.push({ path: pathname + search, signal });
+      return pathname === "/catalog/testimonials"
+        ? answers.testimonials(signal)
+        : answers.products(signal);
+    },
+  );
+  return requests;
 }
 
 let logged = mock.fn();
@@ -67,6 +70,38 @@ test("falha nos depoimentos vira lista vazia e fica no log", async () => {
   }
 });
 
+test("depoimentos lentos são abandonados bem antes dos produtos", async (t) => {
+  // `AbortSignal.timeout` não segue o relógio simulado; `setTimeout`, sim.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    const controller = new AbortController();
+    setTimeout(
+      () => controller.abort(new DOMException("timeout", "TimeoutError")),
+      ms,
+    );
+    return controller.signal;
+  });
+  const requests = stubApi({
+    products: () => Response.json(catalog),
+    testimonials: (signal) =>
+      new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+      }),
+  });
+  const aborted = () =>
+    requests.filter(({ signal }) => signal.aborted).map(({ path }) => path);
+
+  const home = loadHome("1");
+  t.mock.timers.tick(2_000);
+  assert.deepEqual(aborted(), ["/catalog/testimonials"]);
+  assert.deepEqual(await home, { ...catalog, testimonials: [] });
+
+  t.mock.timers.tick(7_999);
+  assert.deepEqual(aborted(), ["/catalog/testimonials"]);
+  t.mock.timers.tick(1);
+  assert.equal(aborted().length, 2);
+});
+
 test("falha nos produtos continua derrubando a página", async () => {
   stubApi({
     products: () => new Response(null, { status: 500 }),
@@ -87,10 +122,13 @@ test("página que não existe continua sendo 404", async () => {
 });
 
 test("só a primeira página busca os depoimentos", async () => {
-  const paths = stubApi({
+  const requests = stubApi({
     products: () => Response.json({ ...catalog, page: 2 }),
     testimonials: () => Response.json(testimonials),
   });
   assert.deepEqual((await loadHome("2")).testimonials, []);
-  assert.deepEqual(paths, ["/catalog/products"]);
+  assert.deepEqual(
+    requests.map(({ path }) => path),
+    ["/catalog/products?page=2"],
+  );
 });
