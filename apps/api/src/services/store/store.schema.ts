@@ -1,6 +1,7 @@
 import {
   isHexColor,
   isValidDocument,
+  isValidEmail,
   isValidPhone,
   normalizeDocument,
   normalizePhone,
@@ -51,7 +52,7 @@ export const saveStoreSchema = z.object(
       ),
     address: optionalText("o endereço", STORE_ADDRESS_MAX_LENGTH),
     email: optionalText("o e-mail", STORE_EMAIL_MAX_LENGTH).refine(
-      (value) => value === "" || z.email().safeParse(value).success,
+      (value) => value === "" || isValidEmail(value),
       "Confira o e-mail, como contato@minhaloja.com.br",
     ),
     whatsapp: z

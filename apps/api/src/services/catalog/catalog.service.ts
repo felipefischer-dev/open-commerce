@@ -81,14 +81,18 @@ type ItemLean = Pick<
 
 function toItem(row: ItemLean): CatalogItemDto {
   const [cover] = row.images;
+  const available = row.variants.filter((variant) =>
+    isAvailable(row.availability, variant),
+  );
   return {
     slug: row.slug,
     name: row.name,
     availability: row.availability,
-    ...activePriceRange(row),
-    soldOut: !row.variants.some((variant) =>
-      isAvailable(row.availability, variant),
+    // Um preço esgotado não pode ser o "a partir de" da vitrine.
+    ...activePriceRange(
+      available.length > 0 ? { ...row, variants: available } : row,
     ),
+    soldOut: available.length === 0,
     cover: cover ? toImage(cover) : null,
   };
 }

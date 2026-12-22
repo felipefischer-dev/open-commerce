@@ -6,4 +6,5 @@ export default [
   route("trocas", "routes/returns.tsx"),
   route("media/:file", "routes/media.ts"),
   route("health", "routes/health.ts"),
+  route("*", "routes/not-found.tsx"),
 ] satisfies RouteConfig;

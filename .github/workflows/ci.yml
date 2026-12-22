@@ -53,8 +53,11 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsS http://127.0.0.1:3360/health
-          curl -fsS http://127.0.0.1:8098/ | grep -q 'id="root"'
-          curl -fsS http://127.0.0.1:8097/ | grep -q '<h1'
+          # Com `curl | grep -q`, o grep sai no primeiro achado e o curl falha.
+          page=$(curl -fsS http://127.0.0.1:8098/)
+          grep -q 'id="root"' <<< "$page"
+          page=$(curl -fsS http://127.0.0.1:8097/)
+          grep -q '<h1' <<< "$page"
 
           password=$(docker compose exec -T api node dist/seed.js | sed -n 's/^Senha: //p')
           token=$(curl -fsS -H 'content-type: application/json' \
@@ -76,9 +79,25 @@ jobs:
             jq -e '.slug == "camiseta" and .variants[0].stock == 3'
           echo "cadastro de produto OK"
 
-          curl -fsS http://127.0.0.1:8097/ | grep -q 'href="/produtos/camiseta"'
-          curl -fsS http://127.0.0.1:8097/produtos/camiseta | grep -q '<h1[^>]*>Camiseta'
+          page=$(curl -fsS http://127.0.0.1:8097/)
+          grep -q 'href="/produtos/camiseta"' <<< "$page"
+          page=$(curl -fsS http://127.0.0.1:8097/produtos/camiseta)
+          grep -q '<h1[^>]*>Camiseta' <<< "$page"
           echo "produto na loja OK"
+
+          store='{
+            "name": "Loja da CI", "theme": "essential",
+            "colors": { "primary": "#1e3a5f", "background": "#ffffff" },
+            "document": "", "address": "", "email": "", "whatsapp": "",
+            "returnPolicy": "", "revision": 0
+          }'
+          curl -fsS -X PUT -H "authorization: Bearer $token" \
+            -H 'content-type: application/json' -d "$store" \
+            http://127.0.0.1:8098/api/store | jq -e '.revision == 1'
+          page=$(curl -sS -w '\nstatus=%{http_code}' http://127.0.0.1:8097/nao-existe)
+          grep -qx 'status=404' <<< "$page"
+          grep -q 'Loja da CI' <<< "$page"
+          echo "endereço desconhecido OK"
 
           # O binário nativo do sharp no Alpine é outro pacote.
           docker compose exec -T api node --input-type=module -e '
