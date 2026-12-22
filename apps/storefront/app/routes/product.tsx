@@ -8,7 +8,7 @@ import { Gallery } from "@/components/gallery";
 import { OptionPicker } from "@/components/option-picker";
 import { PageMeta } from "@/components/page-meta";
 import { contactAction } from "@/lib/contact";
-import { deadlineLabel, orderMessage } from "@/lib/product-texts";
+import { deadlineLabel, orderMessage, summary } from "@/lib/product-texts";
 import { useStore } from "@/lib/store";
 import { selectVariant } from "@/lib/variants";
 import { CatalogRequests } from "@/requests/catalog.requests.server";
@@ -41,7 +41,7 @@ export default function ProductPage({
     <div className="page grid gap-x-12 gap-y-6 pt-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:pt-10">
       <PageMeta
         title={product.name}
-        description={product.description.slice(0, 160) || undefined}
+        description={summary(product.description) || undefined}
         canonical={`/produtos/${product.slug}`}
       />
       <div className="min-w-0">

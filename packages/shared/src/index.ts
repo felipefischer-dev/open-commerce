@@ -23,6 +23,7 @@ export {
   formatDocument,
   formatPhone,
   isValidDocument,
+  isValidEmail,
   isValidPhone,
   normalizeDocument,
   normalizePhone,

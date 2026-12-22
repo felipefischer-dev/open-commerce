@@ -150,6 +150,8 @@ describe("rotas públicas da loja", { concurrency: false }, () => {
       [{ colors: { primary: "#000000", background: "#fff" } }, /de fundo/],
       [{ document: "11.222.333/0001-80" }, /CPF ou CNPJ/],
       [{ email: "contato" }, /e-mail/],
+      [{ email: "oi@loja.com?bcc=outro" }, /e-mail/],
+      [{ email: "d'avila@loja.com" }, /e-mail/],
       [{ whatsapp: "98765-4321" }, /DDD/],
     ];
     for (const [changes, message] of cases) {
@@ -392,7 +394,41 @@ describe("rotas públicas da loja", { concurrency: false }, () => {
     );
     const { items }: CatalogPageDto = (await visit("/catalog/products")).json();
     assert.equal(items[0]?.soldOut, false);
-    assert.equal(items[0]?.maxPriceCents, 6990);
+    assert.equal(items[0]?.maxPriceCents, 5990);
+  });
+
+  test("a faixa de preço vem do que dá para comprar agora", async () => {
+    const options = [{ name: "Tamanho", values: ["P", "M", "G"] }];
+    const variants = (stock: number) => [
+      { optionValues: ["P"], priceCents: 1000, stock: 0, active: true },
+      { optionValues: ["M"], priceCents: 2000, stock, active: true },
+      { optionValues: ["G"], priceCents: 500, stock: 7, active: false },
+    ];
+    await create({ name: "Esgotada", options, variants: variants(0) });
+    await create({ name: "Parcial", options, variants: variants(2) });
+    await create({
+      name: "Encomenda",
+      options,
+      variants: variants(0),
+      availability: ProductAvailability.MADE_TO_ORDER,
+      productionDays: 3,
+    });
+    const range = (item: { minPriceCents: number; maxPriceCents: number }) => [
+      item.minPriceCents,
+      item.maxPriceCents,
+    ];
+    const { items }: CatalogPageDto = (await visit("/catalog/products")).json();
+    assert.deepEqual(
+      items.map((item) => [item.slug, ...range(item)]),
+      [
+        ["encomenda", 1000, 2000],
+        ["parcial", 2000, 2000],
+        ["esgotada", 1000, 2000],
+      ],
+    );
+    // No painel, a faixa continua sendo a das variações ativas.
+    const admin = (await api.send("GET", "/products")).json();
+    assert.deepEqual(admin.map(range), Array(3).fill([1000, 2000]));
   });
 
   test("sob encomenda vende sem estoque; pronta entrega esgota", async () => {
