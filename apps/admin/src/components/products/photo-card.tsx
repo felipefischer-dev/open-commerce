@@ -1,5 +1,4 @@
 import { ChevronLeft, ChevronRight, Trash2 } from "lucide-react";
-import { useState } from "react";
 import { FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { mediaUrl } from "@/lib/api";
@@ -18,27 +17,24 @@ export function PhotoCard({
   busy,
   onMove,
   onRemove,
-  onDescribe,
+  draft,
+  error,
+  onType,
+  onSaveDescription,
 }: {
   image: ProductImage;
   position: number;
   total: number;
   busy: boolean;
-  onMove: (step: -1 | 1) => void;
-  onRemove: () => void;
-  onDescribe: (alt: string) => Promise<boolean>;
+  /** O botão vai junto para o foco voltar a ele, se ninguém o tirou de lá. */
+  onMove: (step: -1 | 1, button: HTMLElement) => void;
+  onRemove: (button: HTMLElement) => void;
+  /** Descrição digitada e ainda não salva. */
+  draft: string | undefined;
+  error: string | undefined;
+  onType: (text: string) => void;
+  onSaveDescription: () => void;
 }) {
-  // null enquanto ninguém digita: aí vale o que veio do servidor.
-  const [draft, setDraft] = useState<string | null>(null);
-
-  async function saveDescription(): Promise<void> {
-    if (draft === null) return;
-    const saved =
-      draft.trim() === image.alt || (await onDescribe(draft.trim()));
-    // Se a pessoa voltou a digitar durante o envio, o texto novo continua.
-    if (saved) setDraft((current) => (current === draft ? null : current));
-  }
-
   return (
     <li className="min-w-0 space-y-2">
       <div className="relative">
@@ -63,7 +59,7 @@ export function PhotoCard({
             data-photo-move={moveButtonId(image.id, -1)}
             aria-label={`Mover a foto ${position} para a esquerda`}
             disabled={busy || position === 1}
-            onClick={() => onMove(-1)}
+            onClick={(event) => onMove(-1, event.currentTarget)}
           >
             <ChevronLeft aria-hidden />
           </Button>
@@ -73,7 +69,7 @@ export function PhotoCard({
             data-photo-move={moveButtonId(image.id, 1)}
             aria-label={`Mover a foto ${position} para a direita`}
             disabled={busy || position === total}
-            onClick={() => onMove(1)}
+            onClick={(event) => onMove(1, event.currentTarget)}
           >
             <ChevronRight aria-hidden />
           </Button>
@@ -83,7 +79,7 @@ export function PhotoCard({
           className="size-11 px-0"
           aria-label={`Remover a foto ${position}`}
           disabled={busy}
-          onClick={onRemove}
+          onClick={(event) => onRemove(event.currentTarget)}
         >
           <Trash2 aria-hidden />
         </Button>
@@ -98,14 +94,24 @@ export function PhotoCard({
         autoComplete="off"
         maxLength={IMAGE_ALT_MAX_LENGTH}
         value={draft ?? image.alt}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={saveDescription}
+        onChange={(event) => onType(event.target.value)}
+        error={error}
+        onBlur={onSaveDescription}
         onKeyDown={(event) => {
           if (event.key !== "Enter") return;
           event.preventDefault();
-          saveDescription();
+          onSaveDescription();
         }}
       />
+      {error ? (
+        <Button
+          variant="outline"
+          className="h-11 w-full bg-card"
+          onClick={onSaveDescription}
+        >
+          Salvar descrição
+        </Button>
+      ) : null}
     </li>
   );
 }

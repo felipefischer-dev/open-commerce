@@ -1,5 +1,34 @@
-import type { Ref } from "react";
+import { type Ref, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
+
+/** Diz ao CSS a altura da barra e descobre o campo que ela cobriu ao crescer. */
+function useBarHeight() {
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const element = bar.current;
+    if (!element) return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => {
+      root.style.setProperty(
+        "--save-bar-height",
+        `${element.getBoundingClientRect().height}px`,
+      );
+      const active = document.activeElement;
+      if (!(active instanceof HTMLElement) || !active.dataset.field) return;
+      const field = active.getBoundingClientRect();
+      const covered =
+        field.bottom > element.getBoundingClientRect().top &&
+        field.top < window.innerHeight;
+      if (covered) active.scrollIntoView({ block: "nearest" });
+    });
+    observer.observe(element, { box: "border-box" });
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--save-bar-height");
+    };
+  }, []);
+  return bar;
+}
 
 export function SaveBar({
   formId,
@@ -23,8 +52,10 @@ export function SaveBar({
   onReload: (() => void) | null;
   buttonRef: Ref<HTMLButtonElement>;
 }) {
+  const bar = useBarHeight();
   return (
     <div
+      ref={bar}
       data-save-bar
       className="sticky bottom-0 z-20 -mx-4 border-t bg-card px-4 py-3 sm:-mx-6 sm:px-6"
     >

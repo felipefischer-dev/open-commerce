@@ -17,11 +17,11 @@ export function PackageSection({ form }: { form: ProductFormApi }) {
   const { state, update } = form;
   const id = useId();
   const [open, setOpen] = useState(() => !isPackageEmpty(state.package));
-  // Um campo com erro nunca fica escondido.
   const hasError = FIELDS.some(({ name }) =>
     form.errorFor(FIELD.package(name)),
   );
-  const expanded = open || hasError;
+  // Um erro abre a parte, e ela continua aberta enquanto a pessoa corrige.
+  if (hasError && !open) setOpen(true);
 
   return (
     <FormSection
@@ -31,17 +31,17 @@ export function PackageSection({ form }: { form: ProductFormApi }) {
       <Button
         variant="outline"
         className="h-11 bg-card"
-        aria-expanded={expanded}
+        aria-expanded={open}
         aria-controls={id}
         disabled={hasError}
-        onClick={() => setOpen(!expanded)}
+        onClick={() => setOpen(!open)}
       >
-        <ChevronDown aria-hidden className={cn(expanded && "rotate-180")} />
-        {expanded ? "Ocultar peso e medidas" : "Informar peso e medidas"}
+        <ChevronDown aria-hidden className={cn(open && "rotate-180")} />
+        {open ? "Ocultar peso e medidas" : "Informar peso e medidas"}
       </Button>
       <div
         id={id}
-        hidden={!expanded}
+        hidden={!open}
         className="grid grid-cols-2 items-start gap-x-4 gap-y-5 lg:grid-cols-4"
       >
         {FIELDS.map(({ name, label }) => (

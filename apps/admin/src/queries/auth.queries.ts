@@ -1,6 +1,6 @@
 import { createMutation, createQuery } from "react-query-kit";
-import { setToken } from "@/lib/api";
 import { queryClient } from "@/lib/query-client";
+import { setToken } from "@/lib/session";
 import type { AuthSession, User } from "@/lib/types";
 import {
   AuthRequests,
@@ -23,6 +23,10 @@ export const useLogin = createMutation({
   onSuccess: (session: AuthSession) => {
     setToken(session.token);
     queryClient.setQueryData(["auth", "me"], session.user);
+    // As leituras que a sessão vencida derrubou, com o painel ainda aberto.
+    queryClient.refetchQueries({
+      predicate: (query) => query.state.status === "error",
+    });
   },
 });
 

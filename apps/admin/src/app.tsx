@@ -11,7 +11,8 @@ import {
 import { RouterProvider } from "react-router/dom";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
-import { ApiError, getToken, messageFrom } from "@/lib/api";
+import { ApiError, messageFrom } from "@/lib/api";
+import { getToken } from "@/lib/session";
 import { AccountPage } from "@/pages/account-page";
 import { HomePage } from "@/pages/home-page";
 import { LoginPage } from "@/pages/login-page";
@@ -27,14 +28,16 @@ function GuestOnly() {
 function RequireAuth() {
   const hasToken = getToken() !== null;
   const { data: user, error, refetch } = useMe({ enabled: hasToken });
-  const expired = error instanceof ApiError && error.status === 401;
+  // Com o usuário já carregado, quem cuida da sessão vencida é o diálogo do
+  // painel: trocar de tela aqui apagaria o que está sendo digitado.
+  const refused = !user && error instanceof ApiError && error.status === 401;
 
   useEffect(() => {
-    if (expired) endSession();
-  }, [expired]);
+    if (refused) endSession();
+  }, [refused]);
 
-  if (!hasToken || expired) return <Navigate to="/login" replace />;
   if (user) return <AppShell user={user} />;
+  if (!hasToken || refused) return <Navigate to="/login" replace />;
   return (
     <main className="grid min-h-dvh place-items-center p-6 text-center">
       {error ? (

@@ -3,10 +3,10 @@ import { FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import type { ProductFormApi } from "@/hooks/use-product-form";
 import { setAllStock } from "@/lib/product-form";
-import { stockError } from "@/lib/product-validation";
+import { FIELD, stockError } from "@/lib/product-validation";
 
 export function StockForAll({ form }: { form: ProductFormApi }) {
-  const [stock, setStock] = useState("");
+  const stock = form.state.bulkStock;
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState("");
 
@@ -28,9 +28,11 @@ export function StockForAll({ form }: { form: ProductFormApi }) {
             inputMode="numeric"
             autoComplete="off"
             value={stock}
-            error={error ?? undefined}
+            data-field={FIELD.bulkStock}
+            error={error ?? form.errorFor(FIELD.bulkStock)}
             onChange={(event) => {
-              setStock(event.target.value);
+              const bulkStock = event.target.value;
+              form.update((current) => ({ ...current, bulkStock }));
               setError(null);
               setDone("");
             }}

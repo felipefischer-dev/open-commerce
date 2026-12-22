@@ -1,5 +1,6 @@
 import { LogOut } from "lucide-react";
 import { NavLink, Outlet, useNavigate } from "react-router";
+import { SessionDialog } from "@/components/session-dialog";
 import { Button } from "@/components/ui/button";
 import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -12,6 +13,7 @@ const LINKS = [
 
 export function AppShell({ user }: { user: User }) {
   const navigate = useNavigate();
+  const signOut = () => navigate("/sair", { replace: true });
 
   return (
     <div className="min-h-dvh">
@@ -44,11 +46,7 @@ export function AppShell({ user }: { user: User }) {
             <span className="hidden text-sm text-muted-foreground sm:inline">
               {user.name}
             </span>
-            <Button
-              variant="ghost"
-              className="min-h-11"
-              onClick={() => navigate("/sair", { replace: true })}
-            >
+            <Button variant="ghost" className="min-h-11" onClick={signOut}>
               <LogOut aria-hidden />
               Sair
             </Button>
@@ -58,6 +56,7 @@ export function AppShell({ user }: { user: User }) {
       <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
         <Outlet />
       </main>
+      <SessionDialog login={user.login} onSignOut={signOut} />
     </div>
   );
 }

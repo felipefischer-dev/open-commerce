@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { IMAGE_MAX_BYTES } from "@open-commerce/shared";
-import { addProblem, moveItem, photoError } from "@/lib/photos";
+import {
+  addProblem,
+  hasUnsavedDescription,
+  moveItem,
+  photoError,
+} from "@/lib/photos";
 
 test("tipo e tamanho são conferidos antes de enviar", () => {
   assert.equal(photoError({ type: "image/jpeg", size: IMAGE_MAX_BYTES }), null);
@@ -34,4 +39,15 @@ test("mover troca com o vizinho e para nas pontas", () => {
   assert.equal(ids("a", -1), "abc");
   assert.equal(ids("c", 1), "abc");
   assert.equal(ids("x", 1), "abc");
+});
+
+test("só conta descrição diferente da salva, em foto que ainda existe", () => {
+  const images = [{ id: "a", alt: "Frente" }];
+  const unsaved = (id: string, text: string) =>
+    hasUnsavedDescription(images, new Map([[id, text]]));
+  assert.equal(unsaved("a", "Costas"), true);
+  assert.equal(unsaved("a", ""), true);
+  assert.equal(unsaved("a", " Frente "), false);
+  assert.equal(unsaved("removida", "Costas"), false);
+  assert.equal(hasUnsavedDescription(images, new Map()), false);
 });

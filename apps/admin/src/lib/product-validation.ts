@@ -9,6 +9,7 @@ import {
 } from "@open-commerce/shared";
 import { parseInteger, parseMeasure, parsePrice } from "@/lib/numbers";
 import {
+  hasBulkStock,
   hasValueNamed,
   isPackageEmpty,
   type OptionState,
@@ -33,6 +34,7 @@ export const FIELD = {
   price: "price",
   combinations: "combinations",
   productionDays: "productionDays",
+  bulkStock: "bulkStock",
   variants: "variants",
   optionName: (key: string) => `option:${key}:name`,
   optionDraft: (key: string) => `option:${key}:draft`,
@@ -124,6 +126,9 @@ function checkOption(
 function checkVariants(state: ProductFormState, fail: Fail): void {
   const inStock = state.availability === ProductAvailability.IN_STOCK;
   const hasOptions = state.options.length > 0;
+  if (hasBulkStock(state) && state.bulkStock.trim() !== "") {
+    fail(FIELD.bulkStock, "Aplique o estoque ou apague este campo");
+  }
   if (
     hasOptions &&
     state.status === ProductStatus.PUBLISHED &&

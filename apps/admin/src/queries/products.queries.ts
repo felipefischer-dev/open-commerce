@@ -22,8 +22,11 @@ function invalidateList(): void {
 }
 
 /** Um envio de foto pode terminar no meio do salvamento: vale a foto mais nova. */
-function storeSaved(saved: Product): void {
-  queryClient.setQueryData<Product>(useProduct.getKey(saved.id), (current) =>
+async function storeSaved(saved: Product): Promise<void> {
+  const queryKey = useProduct.getKey(saved.id);
+  // Uma leitura que saiu antes do salvamento traria a versão antiga de volta.
+  await queryClient.cancelQueries({ queryKey });
+  queryClient.setQueryData<Product>(queryKey, (current) =>
     current && current.updatedAt > saved.updatedAt
       ? { ...saved, images: current.images }
       : saved,

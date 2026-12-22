@@ -5,7 +5,8 @@ import { type Confirmation, ConfirmDialog } from "@/components/confirm-dialog";
 import { FormSection } from "@/components/products/form-section";
 import { moveButtonId, PhotoCard } from "@/components/products/photo-card";
 import { Button } from "@/components/ui/button";
-import { usePhotos } from "@/hooks/use-photos";
+import type { Photos } from "@/hooks/use-photos";
+import { canMoveFocus } from "@/lib/focus";
 import type { Product } from "@/lib/types";
 
 export const PHOTOS_SECTION = "photos";
@@ -22,29 +23,36 @@ export function PhotosPlaceholder() {
 
 export function PhotosSection({
   product,
+  photos,
   onRefresh,
   focusSection,
 }: {
   product: Product;
-  onRefresh: () => void;
+  photos: Photos;
+  onRefresh: () => Promise<Product>;
   focusSection: () => void;
 }) {
-  const { id, images } = product;
-  const photos = usePhotos(id);
+  const { images } = product;
   const input = useRef<HTMLInputElement>(null);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
   const [moved, setMoved] = useState<{
     imageId: string;
     step: -1 | 1;
     index: number;
+    starter: HTMLElement;
   } | null>(null);
   const room = PRODUCT_MAX_IMAGES - images.length;
 
-  // O foco segue a foto movida, assim que ela aparece na posição nova.
+  // O foco segue a foto movida, assim que ela aparece na posição nova, a menos
+  // que a pessoa já esteja em outro campo.
   const arrived =
     moved !== null && !photos.busy && images[moved.index]?.id === moved.imageId;
   useEffect(() => {
     if (!arrived || !moved) return;
+    setMoved(null);
+    if (!canMoveFocus(document.activeElement, document.body, moved.starter)) {
+      return;
+    }
     for (const step of [moved.step, moved.step === 1 ? -1 : 1] as const) {
       const button = document.querySelector<HTMLButtonElement>(
         `[data-photo-move="${moveButtonId(moved.imageId, step)}"]`,
@@ -54,21 +62,37 @@ export function PhotosSection({
         break;
       }
     }
-    setMoved(null);
   }, [arrived, moved]);
 
-  async function move(imageId: string, step: -1 | 1, index: number) {
-    if (await photos.move(imageId, step)) setMoved({ imageId, step, index });
+  async function move(
+    imageId: string,
+    step: -1 | 1,
+    index: number,
+    starter: HTMLElement,
+  ): Promise<void> {
+    if (await photos.move(imageId, step)) {
+      setMoved({ imageId, step, index, starter });
+    }
   }
 
-  function askRemoval(imageId: string, position: number): void {
+  function askRemoval(
+    imageId: string,
+    position: number,
+    starter: HTMLElement,
+  ): void {
     setConfirmation({
       title: `Remover a foto ${position}?`,
       description: "Ela sai do produto agora. Não dá para desfazer.",
       confirmLabel: "Remover foto",
       destructive: true,
       onConfirm: async () => {
-        if (await photos.drop(imageId)) focusSection();
+        const removed = await photos.drop(imageId);
+        const free = canMoveFocus(
+          document.activeElement,
+          document.body,
+          starter,
+        );
+        if (removed && free) focusSection();
       },
     });
   }
@@ -89,9 +113,14 @@ export function PhotosSection({
                 position={index + 1}
                 total={images.length}
                 busy={photos.busy}
-                onMove={(step) => move(image.id, step, index + step)}
-                onRemove={() => askRemoval(image.id, index + 1)}
-                onDescribe={(alt) => photos.describe(image.id, alt)}
+                onMove={(step, button) =>
+                  move(image.id, step, index + step, button)
+                }
+                onRemove={(button) => askRemoval(image.id, index + 1, button)}
+                draft={photos.draftOf(image.id)}
+                error={photos.descriptionErrorOf(image.id)}
+                onType={(text) => photos.typeDescription(image.id, text)}
+                onSaveDescription={() => photos.saveDescription(image.id)}
               />
             ))}
           </ul>
@@ -150,21 +179,18 @@ export function PhotosSection({
         </ul>
       ) : null}
       {photos.error ? (
-        <div role="alert" className="space-y-3">
-          <p className="text-destructive">{photos.error}</p>
-          {photos.isStale ? (
-            <Button
-              variant="outline"
-              className="h-11 bg-card"
-              onClick={() => {
-                photos.clearError();
-                onRefresh();
-              }}
-            >
-              Atualizar fotos
-            </Button>
-          ) : null}
-        </div>
+        <p role="alert" className="text-destructive">
+          {photos.error}
+        </p>
+      ) : null}
+      {photos.isStale ? (
+        <Button
+          variant="outline"
+          className="h-11 bg-card"
+          onClick={() => photos.refresh(onRefresh)}
+        >
+          Atualizar fotos
+        </Button>
       ) : null}
       <ConfirmDialog
         confirmation={confirmation}

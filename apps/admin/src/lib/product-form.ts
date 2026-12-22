@@ -51,6 +51,8 @@ export interface ProductFormState {
   package: PackageState;
   options: OptionState[];
   variants: VariantState[];
+  /** "Estoque para todas" digitado e ainda não aplicado. */
+  bulkStock: string;
 }
 
 const EMPTY_PACKAGE: PackageState = {
@@ -82,6 +84,7 @@ export function emptyForm(): ProductFormState {
     package: EMPTY_PACKAGE,
     options: [],
     variants: [newVariant([])],
+    bulkStock: "",
   };
 }
 
@@ -126,6 +129,7 @@ export function fromProduct(product: Product): ProductFormState {
       : EMPTY_PACKAGE,
     options,
     variants: arrange(options, variants),
+    bulkStock: "",
   };
 }
 
@@ -392,6 +396,14 @@ export function patchVariant(
   };
 }
 
+/** O campo "Estoque para todas" só existe com mais de uma combinação. */
+export function hasBulkStock(state: ProductFormState): boolean {
+  return (
+    state.availability === ProductAvailability.IN_STOCK &&
+    state.variants.length > 1
+  );
+}
+
 export function setAllStock(
   state: ProductFormState,
   stock: string,
@@ -399,6 +411,7 @@ export function setAllStock(
   return {
     ...state,
     variants: state.variants.map((variant) => ({ ...variant, stock })),
+    bulkStock: "",
   };
 }
 

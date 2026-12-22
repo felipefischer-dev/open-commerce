@@ -17,15 +17,19 @@ export function ConfirmDialog({
   onClose,
 }: {
   confirmation: Confirmation | null;
-  onClose: () => void;
+  /** `confirmed` separa quem confirmou de quem desistiu. */
+  onClose: (confirmed: boolean) => void;
 }) {
   const opener = useRef<Element | null>(null);
+  const confirmed = useRef(false);
 
   return (
     <AlertDialog.Root
       open={confirmation !== null}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (open) return;
+        onClose(confirmed.current);
+        confirmed.current = false;
       }}
     >
       {confirmation ? (
@@ -61,7 +65,10 @@ export function ConfirmDialog({
                 <Button
                   variant={confirmation.destructive ? "destructive" : "default"}
                   className="h-11"
-                  onClick={confirmation.onConfirm}
+                  onClick={() => {
+                    confirmed.current = true;
+                    confirmation.onConfirm();
+                  }}
                 >
                   {confirmation.confirmLabel}
                 </Button>

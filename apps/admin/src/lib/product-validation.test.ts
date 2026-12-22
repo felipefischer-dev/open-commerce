@@ -8,6 +8,7 @@ import {
   type ProductFormState,
   patchOption,
   patchVariant,
+  renameValue,
   setAvailability,
 } from "@/lib/product-form";
 import { FIELD, validateProduct } from "@/lib/product-validation";
@@ -98,10 +99,70 @@ test("valores e opções repetidos ignoram acentos e maiúsculas", () => {
 });
 
 test("mais de 100 combinações bloqueia sem conferir cada uma", () => {
-  assert.deepEqual(fields(withValues(10, withValues(10), "tam")), []);
-  assert.deepEqual(fields(withValues(6, withValues(20), "tam")), [
-    FIELD.combinations,
+  const limit = withValues(10, withValues(10), "tam");
+  assert.deepEqual(fields(limit), []);
+  const broken = {
+    ...withValues(6, withValues(20), "tam"),
+    status: ProductStatus.PUBLISHED,
+    bulkStock: "5",
+  };
+  const variants = broken.variants.map((variant) => ({
+    ...variant,
+    stock: "x",
+    price: "x",
+    active: false,
+  }));
+  assert.deepEqual(fields({ ...broken, variants }), [FIELD.combinations]);
+});
+
+test("tamanho máximo de cada texto", () => {
+  let state = addValue(addOption(VALID, "a".repeat(30), "o"), "o", "v", "v");
+  state = {
+    ...state,
+    name: "a".repeat(120),
+    description: "a".repeat(5000),
+  };
+  state = renameValue(state, "o", "v", "a".repeat(40));
+  assert.deepEqual(fields(state), []);
+  assert.deepEqual(fields({ ...state, name: "a".repeat(121) }), [FIELD.name]);
+  assert.deepEqual(fields({ ...state, description: "a".repeat(5001) }), [
+    FIELD.description,
   ]);
+  assert.deepEqual(fields(patchOption(state, "o", { name: "a".repeat(31) })), [
+    FIELD.optionName("o"),
+  ]);
+  assert.deepEqual(fields(renameValue(state, "o", "v", "a".repeat(41))), [
+    FIELD.value("v"),
+  ]);
+});
+
+test("mínimos e máximos da embalagem", () => {
+  const full = {
+    weightGrams: "1",
+    widthCm: "0,1",
+    heightCm: "200",
+    lengthCm: "200",
+  };
+  assert.deepEqual(fields({ ...VALID, package: full }), []);
+  const bad = {
+    weightGrams: "0",
+    widthCm: "0",
+    heightCm: "200,1",
+    lengthCm: "201",
+  };
+  assert.deepEqual(fields({ ...VALID, package: bad }), [
+    FIELD.package("weightGrams"),
+    FIELD.package("widthCm"),
+    FIELD.package("heightCm"),
+    FIELD.package("lengthCm"),
+  ]);
+});
+
+test("estoque para todas sem aplicar bloqueia só onde o campo aparece", () => {
+  const state = { ...withValues(2), bulkStock: "5" };
+  assert.deepEqual(fields(state), [FIELD.bulkStock]);
+  assert.deepEqual(fields({ ...state, bulkStock: " " }), []);
+  assert.deepEqual(fields({ ...withValues(1), bulkStock: "5" }), []);
 });
 
 test("publicar exige uma combinação à venda; rascunho não", () => {

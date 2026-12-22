@@ -7,6 +7,7 @@ import {
   commitDraft,
   emptyForm,
   fromProduct,
+  hasBulkStock,
   type ProductFormState,
   patchOption,
   patchVariant,
@@ -251,4 +252,33 @@ test("a chave da variação não depende da ordem dos valores", () => {
     variantKey({ valueKeys: ["a", "b"] }),
     variantKey({ valueKeys: ["b", "a"] }),
   );
+});
+
+test("sem opções, o preço próprio que sobrou não é enviado", () => {
+  let state = removeOption(fromProduct(PRODUCT), "o1");
+  state = removeValue(state, "o0", "o0v1");
+  state = removeOption(patchVariant(state, "o0v0", { price: "80" }), "o0");
+  assert.equal(state.variants[0]?.price, "80");
+  assert.equal(toPayload(state).variants[0]?.priceCents, null);
+});
+
+test("estoque escondido fora do limite vai como zero", () => {
+  for (const stock of ["abc", "100.001"]) {
+    const state = setAvailability(
+      patchVariant(emptyForm(), "", { stock }),
+      ProductAvailability.MADE_TO_ORDER,
+    );
+    assert.equal(toPayload(state).variants[0]?.stock, 0);
+  }
+});
+
+test("estoque para todas: aplicar limpa o campo, e ele some sob encomenda", () => {
+  const state = { ...fromProduct(PRODUCT), bulkStock: "9" };
+  assert.equal(setAllStock(state, "9").bulkStock, "");
+  assert.equal(hasBulkStock(state), true);
+  assert.equal(
+    hasBulkStock(setAvailability(state, ProductAvailability.MADE_TO_ORDER)),
+    false,
+  );
+  assert.equal(hasBulkStock(emptyForm()), false);
 });

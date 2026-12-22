@@ -1,10 +1,11 @@
-const TOKEN_KEY = "open-commerce.token";
+import { endsSession, expireSession, getToken } from "@/lib/session";
 
 const rawApiUrl = import.meta.env.VITE_API_URL;
 const apiUrl =
   rawApiUrl && rawApiUrl.length > 0 ? rawApiUrl : "http://localhost:3333";
 
 const FALLBACK_ERROR = "Não foi possível falar com a API. Tente de novo.";
+const SESSION_ERROR = "Sua sessão terminou. Entre e tente de novo.";
 
 export class ApiError extends Error {
   public readonly status: number;
@@ -19,15 +20,6 @@ export class ApiError extends Error {
 /** Endereço completo de um arquivo servido pela API, como "/media/foto.webp". */
 export function mediaUrl(path: string): string {
   return `${apiUrl}${path}`;
-}
-
-export function getToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-export function setToken(token: string | null): void {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
 }
 
 function encodeBody(body: unknown): BodyInit | undefined {
@@ -50,14 +42,20 @@ async function errorMessage(response: Response): Promise<string> {
 
 export async function apiFetch<T>(
   path: string,
-  options?: { method?: string; body?: unknown },
+  options?: {
+    method?: string;
+    body?: unknown;
+    /** Sem o token da sessão: um 401 aqui não diz nada sobre ela. */
+    anonymous?: boolean;
+  },
 ): Promise<T> {
   const headers = new Headers();
   // Em FormData, quem define o content-type (com o boundary) é o navegador.
   if (options?.body !== undefined && !(options.body instanceof FormData))
     headers.set("content-type", "application/json");
 
-  const token = getToken();
+  const anonymous = options?.anonymous ?? false;
+  const token = anonymous ? null : getToken();
   if (token) headers.set("authorization", `Bearer ${token}`);
 
   let response: Response;
@@ -71,6 +69,18 @@ export async function apiFetch<T>(
     throw new ApiError(FALLBACK_ERROR, 0);
   }
 
+  const { status } = response;
+  if (
+    endsSession({
+      status,
+      anonymous,
+      sentToken: token,
+      currentToken: getToken(),
+    })
+  ) {
+    expireSession();
+    throw new ApiError(SESSION_ERROR, status);
+  }
   if (!response.ok)
     throw new ApiError(await errorMessage(response), response.status);
   return (await response.json()) as T;

@@ -3,6 +3,7 @@ import { FieldError } from "@/components/field-error";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { afterPointer } from "@/lib/pointer-gate";
 import { cn } from "@/lib/utils";
 
 interface FieldTexts {
@@ -42,12 +43,14 @@ function useFieldTexts({ label, hint, error, labelClassName }: FieldTexts) {
   };
 }
 
+/** O que acontece ao sair do campo espera o clique em andamento terminar. */
 export function FormField({
   label,
   hint,
   error,
   labelClassName,
   className,
+  onBlur,
   ...props
 }: ComponentProps<typeof Input> & FieldTexts) {
   const field = useFieldTexts({ label, hint, error, labelClassName });
@@ -57,6 +60,7 @@ export function FormField({
       <Input
         {...field.control}
         className={cn("h-11 bg-card", className)}
+        onBlur={(event) => afterPointer(() => onBlur?.(event))}
         {...props}
       />
       {field.below}
@@ -69,13 +73,18 @@ export function TextareaField({
   hint,
   error,
   labelClassName,
+  onBlur,
   ...props
 }: ComponentProps<typeof Textarea> & FieldTexts) {
   const field = useFieldTexts({ label, hint, error, labelClassName });
   return (
     <div className="min-w-0 space-y-2">
       {field.label}
-      <Textarea {...field.control} {...props} />
+      <Textarea
+        {...field.control}
+        onBlur={(event) => afterPointer(() => onBlur?.(event))}
+        {...props}
+      />
       {field.below}
     </div>
   );

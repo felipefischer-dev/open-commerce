@@ -15,7 +15,9 @@ import { SaveBar } from "@/components/products/save-bar";
 import { StatusSection } from "@/components/products/status-section";
 import { useLeaveGuard } from "@/hooks/use-leave-guard";
 import { noticeState, useNotice } from "@/hooks/use-notice";
+import { usePhotos } from "@/hooks/use-photos";
 import { useProductForm } from "@/hooks/use-product-form";
+import { useSessionExpired } from "@/hooks/use-session-expired";
 import { ApiError, messageFrom } from "@/lib/api";
 import { commitDraft, toPayload } from "@/lib/product-form";
 import type { Product } from "@/lib/types";
@@ -37,7 +39,13 @@ export function ProductForm(props: ProductFormProps) {
   const navigate = useNavigate();
   const arrival = useNotice();
   const { form, dirty, revision, reset, submit } = useProductForm(product);
-  const guard = useLeaveGuard(dirty);
+  const photos = usePhotos(product?.id ?? "", product?.images ?? []);
+  const guard = useLeaveGuard({
+    edits: dirty,
+    descriptions: photos.unsavedDescriptions,
+    uploading: photos.uploading,
+  });
+  const sessionExpired = useSessionExpired();
   const create = useCreateProduct();
   const update = useUpdateProduct();
   const [notice, setNotice] = useState<string | null>(null);
@@ -48,6 +56,8 @@ export function ProductForm(props: ProductFormProps) {
   const lastFocus = useRef<Element | null>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
   const isPending = create.isPending || update.isPending;
+  // Quem explica a sessão vencida é o diálogo; depois dele, basta salvar.
+  const isSessionError = error instanceof ApiError && error.status === 401;
   const isStale = error instanceof ApiError && error.status === 409;
 
   // Só quem acabou de criar chega com aviso, e o próximo passo são as fotos.
@@ -62,14 +72,16 @@ export function ProductForm(props: ProductFormProps) {
 
   // Os campos travam enquanto salva, e um campo travado perde o foco.
   useEffect(() => {
-    if (isPending || !lastFocus.current) return;
+    if (isPending || sessionExpired || !lastFocus.current) return;
     const previous = lastFocus.current;
     lastFocus.current = null;
     if (document.activeElement !== document.body) return;
     if (previous instanceof HTMLElement && previous.isConnected) {
       previous.focus({ preventScroll: true });
+      // Só rola se a barra, que cresce com o erro, tiver coberto o campo.
+      previous.scrollIntoView({ block: "nearest" });
     } else saveButton.current?.focus({ preventScroll: true });
-  }, [isPending]);
+  }, [isPending, sessionExpired]);
 
   function save(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -144,7 +156,8 @@ export function ProductForm(props: ProductFormProps) {
         {props.product ? (
           <PhotosSection
             product={props.product}
-            onRefresh={() => props.onReload().catch(setError)}
+            photos={photos}
+            onRefresh={props.onReload}
             focusSection={() => form.focusField(PHOTOS_SECTION)}
           />
         ) : (
@@ -176,7 +189,7 @@ export function ProductForm(props: ProductFormProps) {
         isPending={isPending}
         isDirty={dirty}
         notice={notice ?? arrival}
-        error={error === null ? null : messageFrom(error)}
+        error={error === null || isSessionError ? null : messageFrom(error)}
         onReload={
           isStale && props.product ? () => askReload(props.onReload) : null
         }
@@ -186,7 +199,12 @@ export function ProductForm(props: ProductFormProps) {
         confirmation={reloading}
         onClose={() => setReloading(null)}
       />
-      <ConfirmDialog confirmation={guard.confirmation} onClose={guard.stay} />
+      <ConfirmDialog
+        confirmation={guard.confirmation}
+        onClose={(confirmed) => {
+          if (!confirmed) guard.stay();
+        }}
+      />
     </>
   );
 }

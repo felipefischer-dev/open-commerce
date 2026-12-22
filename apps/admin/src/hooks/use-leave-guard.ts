@@ -1,32 +1,32 @@
 import { useEffect, useRef } from "react";
 import { useBlocker } from "react-router";
 import type { Confirmation } from "@/components/confirm-dialog";
+import { hasPendingWork, leaveQuestion, type PendingWork } from "@/lib/leave";
 
-/** Pergunta antes de sair com alterações: links, voltar e fechar a aba. */
-export function useLeaveGuard(dirty: boolean) {
+/** Pergunta antes de sair com algo pendente: links, voltar e fechar a aba. */
+export function useLeaveGuard(work: PendingWork) {
+  const pending = hasPendingWork(work);
   const leaving = useRef(false);
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      dirty &&
+      pending &&
       !leaving.current &&
       currentLocation.pathname !== nextLocation.pathname,
   );
 
   useEffect(() => {
-    if (!dirty) return;
+    if (!pending) return;
     function warn(event: BeforeUnloadEvent): void {
       if (!leaving.current) event.preventDefault();
     }
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  }, [pending]);
 
   const confirmation: Confirmation | null =
     blocker.state === "blocked"
       ? {
-          title: "Sair sem salvar?",
-          description: "As alterações deste produto ainda não foram salvas.",
-          confirmLabel: "Sair sem salvar",
+          ...leaveQuestion(work),
           cancelLabel: "Continuar editando",
           destructive: true,
           onConfirm: () => blocker.proceed(),
@@ -35,6 +35,7 @@ export function useLeaveGuard(dirty: boolean) {
 
   return {
     confirmation,
+    /** Só no cancelamento: depois de confirmar, desfaria a saída. */
     stay: () => {
       if (blocker.state === "blocked") blocker.reset();
     },

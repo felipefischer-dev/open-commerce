@@ -23,6 +23,9 @@ export function StockLoss({
         {lost.slice(0, MAX_LISTED).map((variant) => (
           <li key={variantKey(variant)}>
             {variantLabel(options, variant)}: {variant.stock.trim()} em estoque
+            {variant.price.trim()
+              ? `, preço próprio ${variant.price.trim()}`
+              : ""}
           </li>
         ))}
         {hidden > 0 ? (

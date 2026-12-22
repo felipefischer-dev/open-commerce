@@ -15,6 +15,7 @@ export async function login(payload: LoginPayload): Promise<AuthSession> {
   return apiFetch<AuthSession>("/auth/login", {
     method: "POST",
     body: payload,
+    anonymous: true,
   });
 }
 

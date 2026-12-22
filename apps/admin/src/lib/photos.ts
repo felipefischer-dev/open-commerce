@@ -31,6 +31,17 @@ export function addProblem(
   );
 }
 
+/** Há descrição digitada que o servidor ainda não tem. */
+export function hasUnsavedDescription(
+  images: readonly { id: string; alt: string }[],
+  drafts: ReadonlyMap<string, string>,
+): boolean {
+  return images.some(({ id, alt }) => {
+    const draft = drafts.get(id);
+    return draft !== undefined && draft.trim() !== alt;
+  });
+}
+
 export function moveItem<T extends { id: string }>(
   items: readonly T[],
   id: string,

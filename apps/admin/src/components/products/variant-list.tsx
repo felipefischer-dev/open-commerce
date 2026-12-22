@@ -4,7 +4,7 @@ import { StockForAll } from "@/components/products/stock-for-all";
 import { VariantRow } from "@/components/products/variant-row";
 import type { ProductFormApi } from "@/hooks/use-product-form";
 import { tidyPrice } from "@/lib/numbers";
-import { variantKey, variantLabel } from "@/lib/product-form";
+import { hasBulkStock, variantKey, variantLabel } from "@/lib/product-form";
 import { FIELD } from "@/lib/product-validation";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +20,7 @@ export function VariantList({ form }: { form: ProductFormApi }) {
 
   return (
     <div className="space-y-3">
-      {inStock && variants.length > 1 ? <StockForAll form={form} /> : null}
+      {hasBulkStock(form.state) ? <StockForAll form={form} /> : null}
       <div
         data-field={FIELD.variants}
         tabIndex={-1}

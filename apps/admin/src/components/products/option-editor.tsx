@@ -6,6 +6,7 @@ import { FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ProductFormApi } from "@/hooks/use-product-form";
+import { afterPointer } from "@/lib/pointer-gate";
 import {
   commitDraft,
   type OptionState,
@@ -134,9 +135,6 @@ export function OptionEditor({
           <Button
             variant="outline"
             className="mt-6 lg:mt-5.5 h-11 bg-card"
-            // Sem isto o campo perde o foco antes do clique, a lista cresce e
-            // o botão sai de baixo do dedo.
-            onMouseDown={(event) => event.preventDefault()}
             onClick={addDraft}
           >
             Adicionar
@@ -163,7 +161,7 @@ function ValueInput({
   onRemove: () => void;
 }) {
   const errorId = useId();
-  const { error, ...field } = form.field(FIELD.value(value.key));
+  const { error, onBlur, ...field } = form.field(FIELD.value(value.key));
   return (
     <>
       <div className="flex">
@@ -182,6 +180,7 @@ function ValueInput({
             );
           }}
           onKeyDown={(event) => onEnter(event, next)}
+          onBlur={() => afterPointer(onBlur)}
           {...field}
         />
         <Button
