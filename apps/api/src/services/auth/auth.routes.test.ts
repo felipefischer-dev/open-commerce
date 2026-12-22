@@ -17,6 +17,11 @@ describe("auth routes", { concurrency: false }, () => {
     process.env.MONGODB_URI = mongo.getUri("test");
     process.env.JWT_SECRET = "segredo-so-para-os-testes-da-api-1234";
     process.env.NODE_ENV = "test";
+    process.env.R2_ACCOUNT_ID = "";
+    process.env.R2_BUCKET = "";
+    process.env.R2_ACCESS_KEY_ID = "";
+    process.env.R2_SECRET_ACCESS_KEY = "";
+    process.env.R2_ENDPOINT = "";
     // O env é lido na importação, então o servidor só entra depois.
     const { buildServer } = await import("../../infra/server.js");
     app = await buildServer();

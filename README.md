@@ -49,6 +49,25 @@ docker compose exec api node dist/seed.js
 A loja abre em http://localhost:8097 e o painel em http://localhost:8098. Para publicar em
 uma VPS, veja [deploy/README.md](deploy/README.md).
 
+## Fotos no Cloudflare R2
+
+As fotos dos produtos ficam em um bucket do Cloudflare R2. Sem ele, a loja funciona
+normalmente e só o envio de fotos fica desligado.
+
+1. No painel da Cloudflare, abra o R2 e crie um bucket. Deixe-o privado: quem entrega as
+   fotos é a API.
+2. Crie um token de API do R2 com a permissão **Object Read & Write**, só para esse bucket.
+3. Preencha as quatro variáveis no `.env` e reinicie a API:
+
+```bash
+R2_ACCOUNT_ID=         # ID da conta na Cloudflare
+R2_BUCKET=             # nome do bucket
+R2_ACCESS_KEY_ID=      # Access Key ID do token
+R2_SECRET_ACCESS_KEY=  # Secret Access Key do token
+```
+
+Preencha as quatro ou nenhuma. Com só uma parte, a API não inicia e avisa o que falta.
+
 ## Estrutura
 
 ```

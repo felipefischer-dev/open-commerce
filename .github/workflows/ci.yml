@@ -57,10 +57,34 @@ jobs:
           curl -fsS http://127.0.0.1:8097/ | grep -q '<h1'
 
           password=$(docker compose exec -T api node dist/seed.js | sed -n 's/^Senha: //p')
-          curl -fsS -o /dev/null -H 'content-type: application/json' \
+          token=$(curl -fsS -H 'content-type: application/json' \
             -d "{\"login\":\"admin\",\"password\":\"$password\"}" \
-            http://127.0.0.1:8098/api/auth/login
+            http://127.0.0.1:8098/api/auth/login | jq -er .token)
           echo "login pelo painel OK"
+
+          product='{
+            "name": "Camiseta", "description": "", "status": "draft",
+            "availability": "in_stock", "priceCents": 5990, "productionDays": 0,
+            "package": null, "options": [],
+            "variants": [{ "optionValues": [], "priceCents": null, "stock": 3, "active": true }]
+          }'
+          id=$(curl -fsS -H "authorization: Bearer $token" \
+            -H 'content-type: application/json' -d "$product" \
+            http://127.0.0.1:8098/api/products | jq -er .id)
+          curl -fsS -H "authorization: Bearer $token" \
+            "http://127.0.0.1:8098/api/products/$id" |
+            jq -e '.slug == "camiseta" and .variants[0].stock == 3'
+          echo "cadastro de produto OK"
+
+          # O binário nativo do sharp no Alpine é outro pacote.
+          docker compose exec -T api node --input-type=module -e '
+            import sharp from "sharp";
+            const create = { width: 8, height: 8, channels: 3, background: "red" };
+            const webp = await sharp({ create }).webp().toBuffer();
+            const { format } = await sharp(webp).metadata();
+            if (format !== "webp") process.exit(1);
+          '
+          echo "sharp no container OK"
 
       - name: Logs
         if: failure()
