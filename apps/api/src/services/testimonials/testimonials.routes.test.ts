@@ -385,7 +385,7 @@ describe("rotas de depoimentos", { concurrency: false }, () => {
     await setEnabled(true);
     const shown = await create();
     const hidden = await create();
-    assert.equal((await hide(hidden.id)).visible, false);
+    assert.deepEqual(await hide(hidden.id), { ...hidden, visible: false });
     assert.deepEqual(
       (await listPublic()).map(({ id }) => id),
       [shown.id],
@@ -400,12 +400,16 @@ describe("rotas de depoimentos", { concurrency: false }, () => {
     await setEnabled(true);
     const ids = new Set<string>();
     for (let i = 0; i < 8; i += 1) ids.add((await create()).id);
+    const seen = new Set<string>();
     for (let i = 0; i < 10; i += 1) {
       const drawn = (await listPublic()).map(({ id }) => id);
       assert.equal(drawn.length, 6);
       assert.equal(new Set(drawn).size, 6);
       assert.ok(drawn.every((id) => ids.has(id)));
+      for (const id of drawn) seen.add(id);
     }
+    // Sem sorteio, seriam sempre os mesmos seis.
+    assert.ok(seen.size > 6);
   });
 
   test("a loja recebe só os campos públicos", async () => {
@@ -467,16 +471,111 @@ describe("rotas de depoimentos", { concurrency: false }, () => {
     assert.equal(again.json().message, "Foto não encontrada");
   });
 
-  test("excluir o depoimento apaga os arquivos, mesmo com falha no R2", async () => {
-    const first = await createWithPhoto();
-    const removed = await api.send("DELETE", `/testimonials/${first.id}`);
+  test("excluir o depoimento apaga os arquivos", async () => {
+    const { id } = await createWithPhoto();
+    const removed = await api.send("DELETE", `/testimonials/${id}`);
     assert.deepEqual(removed.json(), { ok: true });
     assert.equal(s3.objects.size, 0);
+    assert.deepEqual((await list()).items, []);
+  });
 
-    const second = await createWithPhoto();
-    s3.failWhen((method) => method === "DELETE");
-    const response = await api.send("DELETE", `/testimonials/${second.id}`);
-    assert.equal(response.statusCode, 200);
+  for (const [operation, path] of [
+    ["excluir o depoimento", ""],
+    ["remover a foto", "/photo"],
+  ] as const) {
+    test(`com falha no R2, ${operation} responde 502 e dá para repetir`, async () => {
+      // Falha nos dois arquivos e falha só na miniatura.
+      for (const failing of [".webp", "-sm.webp"]) {
+        const original = await createWithPhoto();
+        const url = `/testimonials/${original.id}${path}`;
+        s3.failWhen(
+          (method, key) => method === "DELETE" && key.endsWith(failing),
+        );
+        const failed = await api.send("DELETE", url);
+        assert.equal(failed.statusCode, 502, failed.body);
+        assert.deepEqual(
+          (await list()).items.find(({ id }) => id === original.id),
+          original,
+        );
+        assert.deepEqual(
+          storedKeys(),
+          photoKeys(original.photo).filter((key) => key.endsWith(failing)),
+        );
+
+        s3.failWhen(null);
+        const retried = await api.send("DELETE", url);
+        assert.equal(retried.statusCode, 200, retried.body);
+        assert.equal(s3.objects.size, 0);
+        assert.deepEqual(
+          (await list()).items.find(({ id }) => id === original.id),
+          path ? { ...original, photo: null } : undefined,
+        );
+      }
+    });
+  }
+
+  test("uma foto trocada durante a remoção responde 409 e a nova fica", async () => {
+    const original = await createWithPhoto();
+    let replaced: TestimonialDto | undefined;
+    const interleaved = interleaveBefore("findOneAndUpdate", async () => {
+      const response = await sendPhoto(original.id, await photo(30, 60));
+      assert.equal(response.statusCode, 200, response.body);
+      replaced = response.json();
+    });
+    try {
+      const response = await api.send(
+        "DELETE",
+        `/testimonials/${original.id}/photo`,
+      );
+      assert.ok(interleaved.ran());
+      assert.equal(response.statusCode, 409, response.body);
+      assert.equal(
+        response.json().message,
+        "A foto mudou enquanto era removida. Confira a atual.",
+      );
+    } finally {
+      interleaved.restore();
+    }
+    assert.ok(replaced?.photo);
+    assert.notEqual(replaced.photo.url, original.photo.url);
+    assert.deepEqual((await list()).items, [replaced]);
+    assert.deepEqual(storedKeys(), photoKeys(replaced.photo));
+  });
+
+  test("um depoimento excluído durante a remoção da foto responde 404", async () => {
+    const { id } = await createWithPhoto();
+    const interleaved = interleaveBefore("findOneAndUpdate", async () => {
+      const removed = await api.send("DELETE", `/testimonials/${id}`);
+      assert.equal(removed.statusCode, 200, removed.body);
+    });
+    try {
+      const response = await api.send("DELETE", `/testimonials/${id}/photo`);
+      assert.ok(interleaved.ran());
+      assert.equal(response.statusCode, 404);
+      assert.equal(response.json().message, "Foto não encontrada");
+    } finally {
+      interleaved.restore();
+    }
+    assert.equal(s3.objects.size, 0);
+  });
+
+  test("um envio concluído durante a exclusão não deixa sobras", async () => {
+    // Com foto antes do envio e sem nenhuma.
+    for (const { id } of [await createWithPhoto(), await create()]) {
+      const interleaved = interleaveBefore("findOneAndDelete", async () => {
+        const response = await sendPhoto(id);
+        assert.equal(response.statusCode, 200, response.body);
+        assert.equal(s3.objects.size, 2);
+      });
+      try {
+        const removed = await api.send("DELETE", `/testimonials/${id}`);
+        assert.ok(interleaved.ran());
+        assert.equal(removed.statusCode, 200, removed.body);
+      } finally {
+        interleaved.restore();
+      }
+      assert.equal(s3.objects.size, 0);
+    }
     assert.deepEqual((await list()).items, []);
   });
 
