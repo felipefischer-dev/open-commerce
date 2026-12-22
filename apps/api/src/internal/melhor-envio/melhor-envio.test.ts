@@ -252,15 +252,51 @@ describe("cotação no Melhor Envio", { concurrency: false }, () => {
 
   test("nunca mostra frete grátis nem prazo inventado", async () => {
     const prices = [undefined, null, "", " ", "0.00", 0, "0.001", -5, "-5"];
-    answer([
+    const unusable = [
       ...prices.map((price) => service({ price })),
       ...["abc", "27,48", "1e3", true].map((price) => service({ price })),
       service({ custom_price: "0.00" }),
       ...[undefined, null, "", -1, 1.5].map((delivery_time) =>
         service({ delivery_time }),
       ),
+    ];
+    answer([...unusable, service({ id: 2 })]);
+    const quotes = await quoteFreight(config, input);
+    assert.deepEqual(
+      quotes.map((quote) => quote.serviceId),
+      ["2"],
+    );
+
+    for (const alone of unusable) {
+      answer([alone]);
+      await expectFailure(quoteFreight(config, input), 502, UNAVAILABLE);
+    }
+  });
+
+  test("lista vazia quando todas as transportadoras recusam o trecho", async () => {
+    const error = "Transportadora não atende este trecho.";
+    answer([
+      { id: 3, name: ".Package", company: { id: 2, name: "Jadlog" }, error },
+      service({ id: 4, error }),
     ]);
     assert.deepEqual(await quoteFreight(config, input), []);
+
+    answer({ id: 3, name: ".Package", error });
+    assert.deepEqual(await quoteFreight(config, input), []);
+  });
+
+  test("nenhum serviço aproveitável e algum sem recusa é falha", async () => {
+    const refused = service({ id: 3, error: "Não atende este trecho." });
+    for (const unusable of [
+      { codigo: 1, valor: "27.48" },
+      null,
+      "PAC",
+      service({ price: "0.00", error: null }),
+      service({ price: "0.00", error: "" }),
+    ]) {
+      answer([refused, unusable]);
+      await expectFailure(quoteFreight(config, input), 502, UNAVAILABLE);
+    }
   });
 
   test("lista vazia quando nenhuma transportadora atende", async () => {
@@ -325,17 +361,22 @@ describe("cotação no Melhor Envio", { concurrency: false }, () => {
   });
 
   test("desiste depois de 8 segundos, mesmo com a resposta pela metade", async (t) => {
-    const realTimeout = AbortSignal.timeout.bind(AbortSignal);
-    const timeout = t.mock.method(AbortSignal, "timeout", () =>
-      realTimeout(100),
-    );
+    // O prazo só vence depois que o pedido chega: por tempo, um pedido
+    // atrasado apareceria no teste seguinte.
+    let expire = () => {};
+    const timeout = t.mock.method(AbortSignal, "timeout", () => {
+      const controller = new AbortController();
+      expire = () => controller.abort();
+      return controller.signal;
+    });
 
-    respond = () => {};
+    respond = () => expire();
     await expectFailure(quoteFreight(config, input), 502, UNAVAILABLE);
 
     respond = (response) => {
       response.writeHead(200, { "content-type": "application/json" });
       response.write("[");
+      setTimeout(expire, 50);
     };
     await expectFailure(quoteFreight(config, input), 502, UNAVAILABLE);
 
@@ -345,13 +386,25 @@ describe("cotação no Melhor Envio", { concurrency: false }, () => {
     );
   });
 
-  test("chave que nem cabe no cabeçalho não aparece no erro", async () => {
-    const token = `${TOKEN}\nquebrada`;
-    await expectFailure(
-      quoteFreight({ ...config, token }, input),
-      502,
-      UNAVAILABLE,
-    );
+  test("chave que nem cabe no cabeçalho é recusada sem aparecer no erro", async () => {
+    for (const token of [`${TOKEN}\nquebrada`, `${TOKEN}…`]) {
+      await expectFailure(
+        quoteFreight({ ...config, token }, input),
+        502,
+        KEY_REFUSED,
+      );
+    }
+    assert.equal(requests.length, 0);
+  });
+
+  test("troca o que não cabe no user-agent em vez de falhar", async () => {
+    await quoteFreight({ ...config, userAgent: "Pão\n& Cia 🛒 (v1)" }, input);
+    assert.equal(requests[0]?.headers["user-agent"], "P?o?& Cia ? (v1)");
+  });
+
+  test("sem itens não há o que cotar, nem pedido", async () => {
+    answer([service()]);
+    assert.deepEqual(await quoteFreight(config, { ...input, items: [] }), []);
     assert.equal(requests.length, 0);
   });
 

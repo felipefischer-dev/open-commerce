@@ -84,6 +84,11 @@ const responseSchema = z.union([
   z.looseObject({ id: z.unknown() }).transform((service) => [service]),
 ]);
 
+/** Recusa explícita da transportadora: ela respondeu que não atende o trecho. */
+const refusedServiceSchema = z.object({
+  error: z.unknown().refine((error) => Boolean(error)),
+});
+
 function unavailableError() {
   return httpError(
     502,
@@ -91,9 +96,31 @@ function unavailableError() {
   );
 }
 
+function keyRefusedError() {
+  return httpError(
+    502,
+    "O Melhor Envio recusou a chave da loja. Gere um token novo.",
+  );
+}
+
 function assertPostalCode(postalCode: string): void {
   if (!/^\d{8}$/.test(postalCode)) {
     throw httpError(400, "Informe um CEP com 8 números");
+  }
+}
+
+/** Com o `userAgent` já limpo, só a chave pode não caber num cabeçalho. */
+function buildHeaders(config: MelhorEnvioConfig): Headers {
+  const userAgent = config.userAgent.replace(/[^ -~]/gu, "?");
+  try {
+    return new Headers({
+      authorization: `Bearer ${config.token}`,
+      accept: "application/json",
+      "content-type": "application/json",
+      "user-agent": userAgent,
+    });
+  } catch {
+    throw keyRefusedError();
   }
 }
 
@@ -104,17 +131,13 @@ async function postCalculate(
 ): Promise<unknown> {
   const baseUrl =
     config.baseUrl ?? (config.sandbox ? SANDBOX_URL : PRODUCTION_URL);
+  const headers = buildHeaders(config);
 
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${CALCULATE_PATH}`, {
       method: "POST",
-      headers: {
-        authorization: `Bearer ${config.token}`,
-        accept: "application/json",
-        "content-type": "application/json",
-        "user-agent": config.userAgent,
-      },
+      headers,
       body: JSON.stringify(body),
       // Um redirecionamento trocaria o POST por GET e o cálculo se perderia.
       redirect: "error",
@@ -125,10 +148,7 @@ async function postCalculate(
   }
 
   if (response.status === 401 || response.status === 403) {
-    throw httpError(
-      502,
-      "O Melhor Envio recusou a chave da loja. Gere um token novo.",
-    );
+    throw keyRefusedError();
   }
   if (response.status >= 400 && response.status < 500) {
     throw httpError(502, "O Melhor Envio recusou o cálculo do frete.");
@@ -153,6 +173,7 @@ export async function quoteFreight(
 ): Promise<FreightQuote[]> {
   assertPostalCode(input.fromPostalCode);
   assertPostalCode(input.toPostalCode);
+  if (input.items.length === 0) return [];
 
   const answer = await postCalculate(config, {
     from: { postal_code: input.fromPostalCode },
@@ -171,10 +192,17 @@ export async function quoteFreight(
   const services = responseSchema.safeParse(answer);
   if (!services.success) throw unavailableError();
 
-  return services.data
-    .flatMap((service) => {
-      const quote = serviceSchema.safeParse(service);
-      return quote.success ? [quote.data] : [];
-    })
-    .sort((a, b) => a.priceCents - b.priceCents || a.days - b.days);
+  const quotes = services.data.flatMap((service) => {
+    const quote = serviceSchema.safeParse(service);
+    return quote.success ? [quote.data] : [];
+  });
+
+  // Nada aproveitável sem que todas tenham recusado o trecho: o formato mudou,
+  // e dizer "nenhuma transportadora atende" esconderia a falha.
+  const allRefused = services.data.every(
+    (service) => refusedServiceSchema.safeParse(service).success,
+  );
+  if (quotes.length === 0 && !allRefused) throw unavailableError();
+
+  return quotes.sort((a, b) => a.priceCents - b.priceCents || a.days - b.days);
 }
