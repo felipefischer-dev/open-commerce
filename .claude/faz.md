@@ -1,5 +1,5 @@
 ---
-# Perfil do projeto para a skill global /faz (~/.claude/skills/faz).
+# Perfil do projeto para as skills globais /faz e /faz2.
 base: main
 language: pt-BR
 reviewer: none
@@ -15,9 +15,6 @@ screenshots: required         # antes e depois, desktop e celular (skill pull-re
 changelog: apps/admin/src/lib/changelog.ts
 plan_file: none
 skills: [api-controllers, api-models, api-schemas, api-services, web-data-layer, shared-enums, pull-request, frontend-design, design-confianca, design-cores, design-ux-loja]
-grok:
-  model: grok-4.7
-  effort: high
 ---
 
 Regras de revisão:

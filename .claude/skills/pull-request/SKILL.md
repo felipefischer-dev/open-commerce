@@ -19,9 +19,6 @@ description: "Use when opening, updating, or describing a Open Commerce pull req
    on that PR in a new session. Post the result as a comment. A comment is not a
    GitHub approval, and it does not merge the PR.
 4. **Do not `gh pr merge` unless the user asks.** Merging still waits for the user.
-   Exception: a run of the `feature-pipeline` skill, where the user's request is the
-   authorization — that skill owns the approval verdict (steps 2–3 above become its
-   phase 5) and the merge order.
 5. **Every PR that adds or changes behavior (feat, fix, improvement, refactor with a
    visible effect) carries before/after screenshots.** No screenshots, no PR — see
    the next section. Only `chore`/`docs`/`ci` with zero effect on any screen or
