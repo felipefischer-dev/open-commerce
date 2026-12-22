@@ -19,12 +19,12 @@ const MAX_WEIGHT_GRAMS = 30_000;
 const MAX_SIDE_CM = 200;
 
 /** ObjectId do Mongo, em minúsculas como o banco devolve. */
-const objectId = z
+export const objectId = z
   .string("ID inválido")
   .regex(/^[0-9a-f]{24}$/i, "ID inválido")
   .transform((value) => value.toLowerCase());
 
-function text(label: string, min: number, max: number) {
+export function text(label: string, min: number, max: number) {
   const required = `Informe ${label}`;
   return z
     .string(required)

@@ -5,9 +5,13 @@ import { IMAGE_MAX_BYTES } from "@open-commerce/shared";
 import Fastify from "fastify";
 import mongoose from "mongoose";
 import { registerRoutes } from "../router.js";
+import { OrdersService } from "../services/orders/orders.service.js";
 import { connectDatabase } from "./database.js";
 import { env } from "./env.js";
 import { registerErrorHandler } from "./error-handler.js";
+import { startRepeating } from "./repeat.js";
+
+const SWEEP_INTERVAL_MS = 60_000;
 
 export async function buildServer() {
   const app = Fastify({
@@ -27,7 +31,18 @@ export async function buildServer() {
   registerErrorHandler(app);
   await registerRoutes(app);
 
+  const stopSweep =
+    env.NODE_ENV === "test"
+      ? null
+      : startRepeating(
+          () => OrdersService.sweep(),
+          SWEEP_INTERVAL_MS,
+          (error) => app.log.error(error, "Falha na varredura de pedidos"),
+        );
+
   app.addHook("onClose", async () => {
+    // A varredura em andamento ainda precisa do banco.
+    await stopSweep?.();
     await mongoose.disconnect();
   });
 
