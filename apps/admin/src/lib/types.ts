@@ -3,6 +3,7 @@ import type {
   ProductStatus,
   StoreColors,
   StoreTheme,
+  TestimonialSource,
   UserRole,
 } from "@open-commerce/shared";
 
@@ -94,4 +95,32 @@ export interface Store {
   whatsapp: string;
   returnPolicy: string;
   revision: number;
+}
+
+export interface TestimonialPhoto {
+  url: string;
+  thumbUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface Testimonial {
+  id: string;
+  name: string;
+  text: string;
+  /** null quando o cliente não deu nota. */
+  rating: number | null;
+  source: TestimonialSource;
+  visible: boolean;
+  photo: TestimonialPhoto | null;
+  /** Quando a loja confirmou a autorização do cliente. */
+  consentedAt: string;
+  createdAt: string;
+}
+
+export interface Testimonials {
+  /** A seção inteira, ligada ou desligada na loja. */
+  enabled: boolean;
+  /** Do mais novo para o mais antigo. */
+  items: Testimonial[];
 }

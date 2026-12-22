@@ -1,17 +1,13 @@
 import { Link } from "react-router";
 import { PageMeta } from "@/components/page-meta";
 import { ProductCard } from "@/components/product-card";
-import { notFound } from "@/lib/api.server";
-import { CatalogRequests } from "@/requests/catalog.requests.server";
+import { Testimonials } from "@/components/testimonials";
+import { loadHome } from "@/lib/home.server";
 import type { Route } from "./+types/home";
 
 export async function loader({ request }: Route.LoaderArgs) {
   const { searchParams } = new URL(request.url);
-  const catalog = await CatalogRequests.listProducts(
-    searchParams.get("pagina") ?? "1",
-  );
-  if (catalog.page > catalog.pageCount) throw notFound();
-  return catalog;
+  return loadHome(searchParams.get("pagina") ?? "1");
 }
 
 function pagePath(page: number): string {
@@ -22,7 +18,7 @@ const PAGE_LINK =
   "inline-flex min-h-11 items-center font-medium underline underline-offset-4";
 
 export default function Home({ loaderData }: Route.ComponentProps) {
-  const { items, page, pageCount } = loaderData;
+  const { items, page, pageCount, testimonials } = loaderData;
 
   if (items.length === 0) {
     return (
@@ -80,6 +76,9 @@ export default function Home({ loaderData }: Route.ComponentProps) {
             </Link>
           ) : null}
         </nav>
+      ) : null}
+      {testimonials.length > 0 ? (
+        <Testimonials testimonials={testimonials} />
       ) : null}
     </div>
   );

@@ -9,6 +9,7 @@ const LINKS = [
   { to: "/", label: "Início", end: true },
   { to: "/produtos", label: "Produtos", end: false },
   { to: "/loja", label: "Loja", end: true },
+  { to: "/depoimentos", label: "Depoimentos", end: false },
   { to: "/conta", label: "Conta", end: true },
 ] as const;
 
@@ -23,7 +24,7 @@ export function AppShell({ user }: { user: User }) {
           <p className="font-semibold">Painel da loja</p>
           <nav
             aria-label="Principal"
-            className="order-last flex w-full gap-1 sm:order-none sm:w-auto"
+            className="order-last flex w-full flex-wrap gap-1 sm:order-none sm:w-auto"
           >
             {LINKS.map(({ to, label, end }) => (
               <NavLink
