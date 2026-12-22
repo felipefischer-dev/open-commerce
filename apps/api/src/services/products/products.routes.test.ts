@@ -7,6 +7,7 @@ import {
   ProductStatus,
   UserRole,
 } from "@open-commerce/shared";
+import { createSigner } from "fast-jwt";
 import type { FastifyInstance } from "fastify";
 import { MongoMemoryServer } from "mongodb-memory-server-core";
 import sharp from "sharp";
@@ -16,10 +17,23 @@ import {
   productInput,
 } from "../../testing/api-client.js";
 import { type FakeS3, startFakeS3 } from "../../testing/fake-s3.js";
+import { interleaveBefore } from "../../testing/interleave.js";
 import type { ProductDto, ProductSummaryDto } from "./products.service.js";
 
 const BUCKET = "fotos";
 const UNKNOWN_ID = "0".repeat(24);
+const JWT_SECRET = "segredo-so-para-os-testes-da-api-1234";
+
+const ADMIN_ROUTES = [
+  ["GET", "/products"],
+  ["POST", "/products"],
+  ["GET", `/products/${UNKNOWN_ID}`],
+  ["PUT", `/products/${UNKNOWN_ID}`],
+  ["DELETE", `/products/${UNKNOWN_ID}`],
+  ["POST", `/products/${UNKNOWN_ID}/images`],
+  ["PUT", `/products/${UNKNOWN_ID}/images`],
+  ["DELETE", `/products/${UNKNOWN_ID}/images/${UNKNOWN_ID}`],
+] as const;
 
 function variant(optionValues: string[], changes: object = {}) {
   return { optionValues, priceCents: null, stock: 1, active: true, ...changes };
@@ -36,12 +50,13 @@ describe("products routes", { concurrency: false }, () => {
   let s3: FakeS3;
   let app: FastifyInstance;
   let api: ApiClient;
+  let userId: string;
 
   before(async () => {
     mongo = await MongoMemoryServer.create();
     s3 = await startFakeS3();
     process.env.MONGODB_URI = mongo.getUri("test");
-    process.env.JWT_SECRET = "segredo-so-para-os-testes-da-api-1234";
+    process.env.JWT_SECRET = JWT_SECRET;
     process.env.NODE_ENV = "test";
     process.env.R2_ACCOUNT_ID = "conta";
     process.env.R2_BUCKET = BUCKET;
@@ -59,10 +74,8 @@ describe("products routes", { concurrency: false }, () => {
       passwordHash: "sem-uso",
       role: UserRole.ADMIN,
     });
-    api = apiClient(
-      app,
-      signAccessToken({ sub: String(user._id), role: user.role }),
-    );
+    userId = String(user._id);
+    api = apiClient(app, signAccessToken({ sub: userId, role: user.role }));
   });
 
   beforeEach(async () => {
@@ -122,19 +135,22 @@ describe("products routes", { concurrency: false }, () => {
   };
 
   test("every admin route rejects a request without a token", async () => {
-    const routes = [
-      ["GET", "/products"],
-      ["POST", "/products"],
-      ["GET", `/products/${UNKNOWN_ID}`],
-      ["PUT", `/products/${UNKNOWN_ID}`],
-      ["DELETE", `/products/${UNKNOWN_ID}`],
-      ["POST", `/products/${UNKNOWN_ID}/images`],
-      ["PUT", `/products/${UNKNOWN_ID}/images`],
-      ["DELETE", `/products/${UNKNOWN_ID}/images/${UNKNOWN_ID}`],
-    ] as const;
-    for (const [method, url] of routes) {
+    for (const [method, url] of ADMIN_ROUTES) {
       const response = await app.inject({ method, url });
       assert.equal(response.statusCode, 401, `${method} ${url}`);
+    }
+  });
+
+  test("every admin route rejects a session with another role", async () => {
+    // Assinado à mão: o enum ainda não tem outro papel.
+    const token = createSigner({ key: JWT_SECRET })({
+      sub: userId,
+      role: "customer",
+    });
+    const customer = apiClient(app, token);
+    for (const [method, url] of ADMIN_ROUTES) {
+      const response = await customer.send(method, url);
+      assert.equal(response.statusCode, 403, `${method} ${url}`);
     }
   });
 
@@ -614,21 +630,52 @@ describe("products routes", { concurrency: false }, () => {
     assert.deepEqual(await read(product.id), before);
   });
 
-  test("a reorder never loses a concurrent upload", async () => {
-    const product = await create();
-    const { images } = await addPhotos(product.id, 2);
-    const order = {
-      images: images.toReversed().map(({ id }) => ({ id, alt: "" })),
-    };
-    const content = await photo();
-    const [upload] = await Promise.all([
-      api.upload(product.id, content),
-      ...Array.from({ length: 15 }, () =>
-        api.send("PUT", `/products/${product.id}/images`, order),
-      ),
-    ]);
-    assert.equal(upload.statusCode, 200);
-    assert.equal((await read(product.id)).images.length, 3);
+  /** Reordena com `action` encaixada entre a leitura e a gravação. */
+  async function reorderDuring(
+    product: ProductDto,
+    action: () => Promise<void>,
+  ) {
+    const interleaved = interleaveBefore("findOneAndUpdate", action);
+    try {
+      const response = await api.send("PUT", `/products/${product.id}/images`, {
+        images: product.images.toReversed().map(({ id }) => ({ id, alt: "" })),
+      });
+      assert.ok(interleaved.ran());
+      return response;
+    } finally {
+      interleaved.restore();
+    }
+  }
+
+  test("a reorder does not undo a photo swap made meanwhile", async () => {
+    const { id } = await create();
+    const product = await addPhotos(id, 2);
+    const [first, second] = product.images;
+    assert.ok(first && second);
+
+    let swapped: ProductDto | undefined;
+    const response = await reorderDuring(product, async () => {
+      const url = `/products/${id}/images/${first.id}`;
+      assert.equal((await api.send("DELETE", url)).statusCode, 200);
+      swapped = await addPhotos(id, 1);
+    });
+    assert.equal(response.statusCode, 409, response.body);
+    assert.equal(swapped?.images.length, 2);
+    assert.deepEqual(swapped.images[0], second);
+    assert.deepEqual(await read(id), swapped);
+  });
+
+  test("a reorder does not lose a photo uploaded meanwhile", async () => {
+    const { id } = await create();
+    const product = await addPhotos(id, 2);
+
+    let grown: ProductDto | undefined;
+    const response = await reorderDuring(product, async () => {
+      grown = await addPhotos(id, 1);
+    });
+    assert.equal(response.statusCode, 409, response.body);
+    assert.equal(grown?.images.length, 3);
+    assert.deepEqual(await read(id), grown);
   });
 
   test("a product update keeps the photos", async () => {
@@ -685,6 +732,21 @@ describe("products routes", { concurrency: false }, () => {
       const metadata = await sharp(response.rawPayload).metadata();
       assert.equal(metadata.format, "webp");
     }
+  });
+
+  test("an invalid media name never reaches storage", async () => {
+    // O objeto existe no bucket: só a conferência do nome impede a leitura.
+    s3.objects.set(`${BUCKET}/products/foto.webp`, await photo());
+    const requests: string[] = [];
+    s3.failWhen((method, path) => {
+      requests.push(`${method} ${path}`);
+      return false;
+    });
+    for (const file of ["foto.webp", "..%2Fsegredo.webp"]) {
+      const response = await app.inject(`/media/${file}`);
+      assert.equal(response.statusCode, 404, file);
+    }
+    assert.deepEqual(requests, []);
   });
 
   test("a media error carries no long cache", async () => {
