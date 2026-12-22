@@ -3,6 +3,7 @@ import {
   formatPhone,
   isHexColor,
   isValidDocument,
+  isValidEmail,
   isValidPhone,
   normalizeDocument,
   normalizePhone,
@@ -31,6 +32,28 @@ export function fromStore({ revision: _, ...store }: Store): StoreFormState {
     document: tidyDocument(store.document),
     whatsapp: tidyPhone(store.whatsapp),
   };
+}
+
+/** A última versão da loja que a tela recebeu. */
+export interface SavedStore {
+  state: StoreFormState;
+  revision: number;
+}
+
+export function isDirty(saved: SavedStore, state: StoreFormState): boolean {
+  return JSON.stringify(state) !== JSON.stringify(saved.state);
+}
+
+/**
+ * Uma leitura mais nova só entra se não houver nada digitado para perder.
+ * Com alterações na tela, a revisão antiga fica e o salvamento avisa (409).
+ */
+export function shouldReplaceForm(
+  saved: SavedStore,
+  state: StoreFormState,
+  revision: number,
+): boolean {
+  return revision > saved.revision && !isDirty(saved, state);
 }
 
 /** Cor digitada, com ou sem "#". O que não é cor fica como está. */
@@ -109,7 +132,7 @@ export function validateStore(
     errors.set("whatsapp", "Informe com DDD, como (11) 98765-4321");
   }
   const email = state.email.trim();
-  if (email !== "" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  if (email !== "" && !isValidEmail(email)) {
     errors.set("email", "Confira o e-mail, como contato@minhaloja.com.br");
   }
   return errors;

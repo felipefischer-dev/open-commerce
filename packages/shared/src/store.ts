@@ -60,3 +60,13 @@ export function isValidPhone(value: string): boolean {
 export function formatPhone(value: string): string {
   return value.replace(/^(\d{2})(\d{4,5})(\d{4})$/, "($1) $2-$3");
 }
+
+/**
+ * Mais estrita que o padrão da internet: o e-mail vira link `mailto:` na loja,
+ * então "?", "&", "%" e aspas ficam de fora.
+ */
+export function isValidEmail(value: string): boolean {
+  return /^[a-z0-9_+-]+(\.[a-z0-9_+-]+)*@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i.test(
+    value,
+  );
+}

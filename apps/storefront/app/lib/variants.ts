@@ -13,7 +13,7 @@ export function selectVariant(
 }
 
 /** A variação que troca só uma opção da atual. */
-export function withOption(
+function withOption(
   variants: readonly CatalogVariant[],
   current: CatalogVariant,
   optionIndex: number,
@@ -26,6 +26,34 @@ export function withOption(
         : other === current.optionValues[index],
     ),
   );
+}
+
+function sharedOptions(a: CatalogVariant, b: CatalogVariant): number {
+  return a.optionValues.filter(
+    (value, index) => value === b.optionValues[index],
+  ).length;
+}
+
+/**
+ * Para onde leva um valor: a troca só dele, se dá para comprar; senão, a
+ * variação à venda com esse valor mais parecida com a atual. Indisponível só
+ * quando o valor não está à venda em nenhuma combinação.
+ */
+export function optionTarget(
+  variants: readonly CatalogVariant[],
+  current: CatalogVariant,
+  optionIndex: number,
+  value: string,
+): CatalogVariant | undefined {
+  const swap = withOption(variants, current, optionIndex, value);
+  if (swap?.available) return swap;
+  const [closest] = variants
+    .filter(
+      (variant) =>
+        variant.available && variant.optionValues[optionIndex] === value,
+    )
+    .sort((a, b) => sharedOptions(b, current) - sharedOptions(a, current));
+  return closest ?? swap;
 }
 
 /** "Cor: Azul, Tamanho: P". Vazio em produto sem opções. */
