@@ -19,6 +19,8 @@ export interface FakeReply {
   body: unknown;
   /** "headers" não responde nada; "body" responde e para no meio do corpo. */
   hang?: "headers" | "body";
+  /** Vai direto para a conexão, sem virar uma resposta HTTP válida. */
+  raw?: string;
   /** Avisa que o pedido chegou e ficou sem o resto da resposta. */
   onHang?: () => void;
 }
@@ -49,7 +51,11 @@ export async function startFakeMercadoPago(): Promise<FakeMercadoPago> {
       headers: request.headers,
       body: await readBody(request),
     });
-    const { status = 200, headers, body, hang, onHang } = next;
+    const { status = 200, headers, body, hang, onHang, raw } = next;
+    if (raw !== undefined) {
+      request.socket.end(raw);
+      return;
+    }
     if (hang === "headers") {
       onHang?.();
       return;

@@ -21,6 +21,8 @@ import {
 
 const TOKEN = "APP_USR-token-secreto-123";
 const BODY_SECRET = "corpo-que-nao-pode-vazar";
+/** Curto, porque o erro do JSON.parse cita só os primeiros caracteres. */
+const BODY_PREFIX = BODY_SECRET.slice(0, 6);
 const UNAVAILABLE = "O Mercado Pago não respondeu. Tente de novo em instantes.";
 const KEYS_REFUSED =
   "O Mercado Pago recusou as chaves da loja. Confira o Access Token.";
@@ -94,7 +96,7 @@ describe("cliente do Mercado Pago", { concurrency: false }, () => {
       const everything = inspect(error, { depth: null, showHidden: true });
       for (const secret of [
         TOKEN,
-        BODY_SECRET,
+        BODY_PREFIX,
         input.payer.name,
         input.payer.email,
       ]) {
@@ -196,7 +198,12 @@ describe("cliente do Mercado Pago", { concurrency: false }, () => {
     });
 
     test("recusa resposta sem init_point ou com endereço que não é https", async () => {
-      for (const init_point of [undefined, "", "javascript:alert(1)"]) {
+      for (const init_point of [
+        undefined,
+        "",
+        "javascript:alert(1)",
+        "http://www.mercadopago.com.br/checkout/v1/redirect?pref_id=123",
+      ]) {
         fake.reply({ body: { ...page, init_point } });
         await expect502(() => createCheckoutPage(config, input), UNAVAILABLE);
       }
@@ -333,9 +340,19 @@ describe("cliente do Mercado Pago", { concurrency: false }, () => {
       assert.equal(request.method, "GET");
       assert.equal(
         request.url,
-        "/v1/payments/search?external_reference=pedido_1-abc",
+        "/v1/payments/search?external_reference=pedido_1-abc&limit=100",
       );
       assert.equal(request.headers.authorization, `Bearer ${TOKEN}`);
+    });
+
+    test("resultado além da página é erro, e não pedido sem pagamento", async () => {
+      fake.reply({
+        body: {
+          paging: { total: 2, limit: 1, offset: 0 },
+          results: [payment({ status: "rejected" })],
+        },
+      });
+      await expect502(() => findPayments(config, input.reference), UNAVAILABLE);
     });
 
     test("sem pagamento devolve lista vazia", async () => {
@@ -433,7 +450,7 @@ describe("cliente do Mercado Pago", { concurrency: false }, () => {
       },
       {
         name: "JSON quebrado",
-        reply: { body: `{${BODY_SECRET}` },
+        reply: { body: BODY_SECRET },
         message: UNAVAILABLE,
       },
       {
@@ -486,6 +503,33 @@ describe("cliente do Mercado Pago", { concurrency: false }, () => {
       }
     }
 
+    for (const operation of operations) {
+      test(`${operation.name}: HTTP malformado não leva a resposta na causa`, async () => {
+        fake.reply({ body: null, raw: `${BODY_SECRET} ${TOKEN}\r\n\r\n` });
+        const error = await expect502(operation.run, UNAVAILABLE);
+        const text = inspect(error, { depth: 10 });
+        assert.ok(!text.includes(BODY_PREFIX));
+        assert.ok(!text.includes(TOKEN));
+        assert.ok(error.cause instanceof Error);
+        assert.equal(error.cause.name, "TypeError");
+        const parserError = error.cause.cause;
+        assert.ok(parserError instanceof Error);
+        assert.equal(parserError.name, "HTTPParserError");
+      });
+    }
+
+    test("formato inesperado deixa só o nome do erro na causa", async () => {
+      fake.reply({ body: { id: 1 } });
+      const { cause } = await expect502(
+        () => readPayment(config, "1"),
+        UNAVAILABLE,
+      );
+      assert.ok(cause instanceof Error);
+      assert.equal(cause.name, "ZodError");
+      assert.equal(cause.message, "");
+      assert.ok(!("issues" in cause));
+    });
+
     test("servidor fora do ar", async () => {
       const stopped = await startFakeMercadoPago();
       await stopped.stop();
@@ -498,6 +542,9 @@ describe("cliente do Mercado Pago", { concurrency: false }, () => {
         UNAVAILABLE,
       );
       assert.ok(error.cause instanceof Error);
+      const networkError = error.cause.cause;
+      assert.ok(networkError instanceof Error && "code" in networkError);
+      assert.equal(networkError.code, "ECONNREFUSED");
     });
 
     test("token com quebra de linha não aparece no erro", async () => {
@@ -586,7 +633,6 @@ describe("assinatura do webhook", () => {
       { signature: `ts=1742505638684,v1=${HASH}` },
       { signature: `ts=${TS},v1=${HASH_WITHOUT_ID}` },
       { secret: "outro-segredo" },
-      { secret: "" },
     ]) {
       assert.equal(
         isWebhookSignatureValid({ ...valid, ...change }),
@@ -594,6 +640,46 @@ describe("assinatura do webhook", () => {
         JSON.stringify(change),
       );
     }
+  });
+
+  test("recusa segredo vazio mesmo com a assinatura feita com ele", () => {
+    // printf '%s' '<texto de HASH>' | openssl dgst -sha256 -hmac ''
+    const hash =
+      "52e2b2cafb06e9c545b85a17c9bc7803cdb48c8fb8102529b75364e352b9a5d0";
+    assert.equal(
+      isWebhookSignatureValid({
+        ...valid,
+        secret: "",
+        signature: `ts=${TS},v1=${hash}`,
+      }),
+      false,
+    );
+  });
+
+  test("recusa ponto e vírgula no id", () => {
+    // Monta o mesmo texto de HASH com os dois campos dentro de um só.
+    assert.equal(
+      isWebhookSignatureValid({
+        ...valid,
+        dataId: "123456789;request-id:req-abc-123",
+        requestId: undefined,
+      }),
+      false,
+    );
+  });
+
+  test("recusa ponto e vírgula no request-id", () => {
+    // id:123456789;request-id:a;b;ts:1742505638683;
+    const hash =
+      "784b307083a5103a40c7a66b08f41dfcc22623eafbdd3e3308a670aa81a3d7bf";
+    assert.equal(
+      isWebhookSignatureValid({
+        ...valid,
+        requestId: "a;b",
+        signature: `ts=${TS},v1=${hash}`,
+      }),
+      false,
+    );
   });
 
   test("recusa cabeçalho ausente ou malformado sem lançar", () => {

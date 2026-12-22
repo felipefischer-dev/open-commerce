@@ -46,6 +46,7 @@ export interface CheckoutPageInput {
 const BASE_URL = "https://api.mercadopago.com";
 const TIMEOUT_MS = 10_000;
 const CURRENCY = "BRL";
+const SEARCH_LIMIT = 100;
 
 const REFERENCE = /^[A-Za-z0-9_-]{1,64}$/;
 const PAYMENT_ID = /^\d+$/;
@@ -83,7 +84,10 @@ const paymentSchema = z
     }),
   );
 
-const paymentSearchSchema = z.object({ results: z.array(paymentSchema) });
+const paymentSearchSchema = z.object({
+  results: z.array(paymentSchema),
+  paging: z.object({ total: z.number().nullish() }).nullish(),
+});
 
 const refundSchema = z.object({ id: idSchema, status: z.string().nullish() });
 
@@ -123,15 +127,25 @@ function toIsoWithOffset(date: Date): string {
 }
 
 /**
- * `cause` só recebe erros que não carregam o token nem o corpo da resposta:
- * o erro do JSON.parse, por exemplo, traz um trecho do texto lido.
+ * Copia só o nome e o código. O erro original pode carregar a resposta: o de
+ * HTTP malformado, por exemplo, guarda o corpo recebido em `data`.
  */
+function safeCause(error: unknown): Error {
+  const safe = new Error();
+  if (!(error instanceof Error)) return safe;
+  safe.name = error.name;
+  if ("code" in error && error.code !== undefined)
+    Object.assign(safe, { code: error.code });
+  if (error.cause instanceof Error) safe.cause = safeCause(error.cause);
+  return safe;
+}
+
 function unavailable(cause?: unknown): HttpError {
   const error = httpError(
     502,
     "O Mercado Pago não respondeu. Tente de novo em instantes.",
   );
-  if (cause !== undefined) error.cause = cause;
+  if (cause !== undefined) error.cause = safeCause(cause);
   return error;
 }
 
@@ -277,12 +291,17 @@ export async function findPayments(
 ): Promise<GatewayPayment[]> {
   if (!REFERENCE.test(reference)) return [];
 
-  const query = new URLSearchParams({ external_reference: reference });
+  const query = new URLSearchParams({
+    external_reference: reference,
+    limit: String(SEARCH_LIMIT),
+  });
   const response = await send(config, {
     method: "GET",
     path: `/v1/payments/search?${query}`,
   });
-  const { results } = readBody(response, paymentSearchSchema);
+  const { results, paging } = readBody(response, paymentSearchSchema);
+  // Melhor falhar do que dar por não pago um pedido com o pagamento em outra página.
+  if ((paging?.total ?? 0) > results.length) throw unavailable();
   // Um filtro ignorado do outro lado não pode dar a um pedido o pagamento de outro.
   return results.filter((payment) => payment.reference === reference);
 }
@@ -337,6 +356,8 @@ export function isWebhookSignatureValid(input: {
 
   const dataId = input.dataId?.trim().toLowerCase();
   const requestId = input.requestId?.trim();
+  // O ";" separa os campos: dentro de um deles, passaria um campo por outro.
+  if (dataId?.includes(";") || requestId?.includes(";")) return false;
   const manifest = [
     dataId ? `id:${dataId};` : "",
     requestId ? `request-id:${requestId};` : "",
