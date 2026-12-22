@@ -1,0 +1,63 @@
+# Compose único para local e VPS.
+# Local com Mongo próprio:  docker compose --profile mongo up --build
+# Local com Mongo no Atlas: docker compose up --build
+#         Loja em http://localhost:8097 e painel em http://localhost:8098.
+# VPS:    a partir de /opt/open-commerce:
+#         sudo docker --config .docker compose --env-file .env --env-file release.env up -d
+#         (release.env guarda as tags de produção; sem ele o compose resolve latest.)
+# Portas publicadas só no loopback: quem atende a internet é o nginx do host.
+
+name: open-commerce
+
+services:
+  api:
+    image: ${IMAGE_PREFIX:-ghcr.io/felipefischer-dev}/open-commerce-api:${API_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: open-commerce-api
+    env_file: .env
+    environment:
+      NODE_ENV: production
+      PORT: 3333
+    ports:
+      - "127.0.0.1:3360:3333"
+    restart: unless-stopped
+
+  admin:
+    image: ${IMAGE_PREFIX:-ghcr.io/felipefischer-dev}/open-commerce-admin:${ADMIN_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/admin/Dockerfile
+    container_name: open-commerce-admin
+    ports:
+      - "127.0.0.1:8098:80"
+    restart: unless-stopped
+    depends_on:
+      - api
+
+  storefront:
+    image: ${IMAGE_PREFIX:-ghcr.io/felipefischer-dev}/open-commerce-storefront:${STOREFRONT_TAG:-latest}
+    build:
+      context: .
+      dockerfile: apps/storefront/Dockerfile
+    container_name: open-commerce-storefront
+    ports:
+      - "127.0.0.1:8097:3000"
+    restart: unless-stopped
+    depends_on:
+      - api
+
+  # Só para quem não usa o Atlas. Sem senha: a porta fica restrita à própria máquina.
+  mongo:
+    image: mongo:8
+    profiles: [mongo]
+    container_name: open-commerce-mongo
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    restart: unless-stopped
+
+volumes:
+  mongo-data:

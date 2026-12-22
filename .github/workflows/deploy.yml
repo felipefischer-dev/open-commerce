@@ -1,0 +1,420 @@
+name: Deploy
+
+# Push na main: builda só o que mudou, publica no GitHub Container Registry
+# (ghcr.io) e atualiza a VPS por SSH. A base da comparação é o último deploy
+# BEM-SUCEDIDO, não o commit anterior — `cancel-in-progress` pode cancelar um run
+# no meio, e comparar só com HEAD~1 perderia essa mudança.
+#
+# Runner padrão do GitHub (ubuntu-latest), sem Blacksmith. O cache de camadas
+# fica no cache do Actions (`type=gha`), com um scope por imagem.
+#
+# Enquanto a variável SSH_HOST não existe, o job `changes` é pulado e os
+# demais também: o workflow não fica vermelho antes de o repositório estar
+# configurado.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      force_all:
+        description: "Buildar e deployar api, admin e storefront, ignorando a detecção de mudanças"
+        type: boolean
+        default: true
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: true
+
+# `actions: read` cobre o `gh run list` do job changes.
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  changes:
+    name: Detectar mudanças
+    # Fora da main, ou sem SSH_HOST, este job nem começa. Build não usa
+    # always(), então é pulado junto. O deploy usa always(), mas exige
+    # deploy=true — output de job pulado vem vazio, e a condição falha.
+    if: "github.ref == 'refs/heads/main' && vars.SSH_HOST != ''"
+    runs-on: ubuntu-latest
+    outputs:
+      api: ${{ steps.diff.outputs.api }}
+      admin: ${{ steps.diff.outputs.admin }}
+      storefront: ${{ steps.diff.outputs.storefront }}
+      deploy: ${{ steps.diff.outputs.deploy }}
+      tag: ${{ steps.diff.outputs.tag }}
+      prefix: ${{ steps.diff.outputs.prefix }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Diff desde o último deploy bem-sucedido
+        id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE_ALL: ${{ github.event_name == 'workflow_dispatch' && inputs.force_all }}
+        run: |
+          set -euo pipefail
+          echo "tag=sha-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          # O ghcr.io só aceita nomes de imagem em minúsculas.
+          echo "prefix=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_OUTPUT"
+
+          all() {
+            echo "Motivo: $1 → api, admin e storefront"
+            { echo "api=true"; echo "admin=true"; echo "storefront=true"; echo "deploy=true"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+
+          if [ "$FORCE_ALL" = "true" ]; then
+            all "workflow_dispatch com force_all"
+          fi
+
+          BASE=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy.yml --branch main \
+            --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
+          if [ -z "$BASE" ]; then
+            all "nenhum deploy bem-sucedido anterior"
+          fi
+          if ! git merge-base --is-ancestor "$BASE" HEAD; then
+            all "base $BASE não é ancestral de HEAD"
+          fi
+
+          echo "Base: $BASE"
+          CHANGED=$(git diff --name-only "$BASE" HEAD)
+          echo "$CHANGED"
+
+          # Classificação dos caminhos.
+          if grep -q '^\.github/workflows/deploy\.yml$' <<< "$CHANGED"; then
+            all "deploy.yml alterado"
+          fi
+
+          # Arquivos que afetam todas as imagens. O
+          # package.json da RAIZ entra: ele fixa pnpm e turbo.
+          # O `^` do regex vale para o grupo inteiro, então `package.json`
+          # aqui é só o da raiz; apps/*/package.json cai em apps/api ou apps/admin.
+          SHARED='^(packages/|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|turbo\.json$|\.npmrc$|\.dockerignore$|package\.json$)'
+          api=false
+          admin=false
+          storefront=false
+          deploy=false
+          if grep -qE "$SHARED|^apps/api/" <<< "$CHANGED"; then
+            api=true
+          fi
+          if grep -qE "$SHARED|^apps/admin/" <<< "$CHANGED"; then
+            admin=true
+          fi
+          if grep -qE "$SHARED|^apps/storefront/" <<< "$CHANGED"; then
+            storefront=true
+          fi
+          if [ "$api" = true ] || [ "$admin" = true ] || [ "$storefront" = true ] || grep -q '^docker-compose\.yml$' <<< "$CHANGED"; then
+            deploy=true
+          fi
+
+          echo "api=$api admin=$admin storefront=$storefront deploy=$deploy"
+          { echo "api=$api"; echo "admin=$admin"; echo "storefront=$storefront"; echo "deploy=$deploy"; } >> "$GITHUB_OUTPUT"
+
+  build-api:
+    name: Build open-commerce-api
+    needs: changes
+    # Publica com o GITHUB_TOKEN do próprio run: não há token para cadastrar.
+    permissions:
+      contents: read
+      packages: write
+    # Sem always(): changes pulado faz este job ser pulado também. Com
+    # changes ok e api=false, a comparação com 'true' pula o build.
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Login no ghcr.io
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      # Sem build-arg: a imagem do painel (e esta também) não depende do domínio.
+      # VITE_API_URL defaulta para /api no Dockerfile do painel.
+      - name: Build e push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: apps/api/Dockerfile
+          push: true
+          tags: |
+            ${{ needs.changes.outputs.prefix }}/open-commerce-api:latest
+            ${{ needs.changes.outputs.prefix }}/open-commerce-api:${{ needs.changes.outputs.tag }}
+          cache-from: type=gha,scope=open-commerce-api
+          cache-to: type=gha,scope=open-commerce-api,mode=max
+
+  build-admin:
+    name: Build open-commerce-admin
+    needs: changes
+    # Publica com o GITHUB_TOKEN do próprio run: não há token para cadastrar.
+    permissions:
+      contents: read
+      packages: write
+    if: needs.changes.outputs.admin == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Login no ghcr.io
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      # Sem build-arg. O default VITE_API_URL=/api vale para qualquer domínio:
+      # o browser chama a API na mesma origem.
+      - name: Build e push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: apps/admin/Dockerfile
+          push: true
+          tags: |
+            ${{ needs.changes.outputs.prefix }}/open-commerce-admin:latest
+            ${{ needs.changes.outputs.prefix }}/open-commerce-admin:${{ needs.changes.outputs.tag }}
+          cache-from: type=gha,scope=open-commerce-admin
+          cache-to: type=gha,scope=open-commerce-admin,mode=max
+
+  build-storefront:
+    name: Build open-commerce-storefront
+    needs: changes
+    # Publica com o GITHUB_TOKEN do próprio run: não há token para cadastrar.
+    permissions:
+      contents: read
+      packages: write
+    if: needs.changes.outputs.storefront == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Login no ghcr.io
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      # Sem build-arg. O default VITE_API_URL=/api vale para qualquer domínio:
+      # o browser chama a API na mesma origem.
+      - name: Build e push
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: apps/storefront/Dockerfile
+          push: true
+          tags: |
+            ${{ needs.changes.outputs.prefix }}/open-commerce-storefront:latest
+            ${{ needs.changes.outputs.prefix }}/open-commerce-storefront:${{ needs.changes.outputs.tag }}
+          cache-from: type=gha,scope=open-commerce-storefront
+          cache-to: type=gha,scope=open-commerce-storefront,mode=max
+
+  deploy:
+    name: Deploy na VPS
+    needs: [changes, build-api, build-admin, build-storefront]
+    # A VPS baixa as imagens com o GITHUB_TOKEN deste job, que expira no fim.
+    permissions:
+      contents: read
+      packages: read
+    # Roda se houver algo a deployar e nenhum build tiver falhado. Build
+    # pulado é ok: aquele serviço mantém a tag que já está em release.env.
+    # always() faz esta condição ser avaliada quando `changes` é pulado;
+    # deploy=true não se cumpre nesse caso (output vazio), então o job
+    # também é pulado — não fica vermelho.
+    if: >-
+      always() &&
+      needs.changes.outputs.deploy == 'true' &&
+      !contains(needs.*.result, 'failure') &&
+      !contains(needs.*.result, 'cancelled')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # O compose vai para o HOME do usuário SSH (sem escrita em /opt/open-commerce)
+      # e é movido com sudo no passo seguinte. O .env da VPS não é enviado.
+      - name: Copiar docker-compose.yml
+        uses: appleboy/scp-action@917f8b81dfc1ccd331fef9e2d61bdc6c8be94634 # v0.1.7
+        with:
+          host: ${{ vars.SSH_HOST }}
+          username: ${{ vars.SSH_USER }}
+          key: ${{ secrets.SSH_SECRET }}
+          fingerprint: ${{ vars.SSH_FINGERPRINT }}
+          source: docker-compose.yml
+          target: /home/${{ vars.SSH_USER }}/open-commerce-deploy
+          overwrite: true
+
+      # Sem script_stop. Com essa opção o ssh-action parte o script em linhas
+      # e acrescenta uma checagem de código de saída depois de CADA linha. Uma
+      # linha `[ "$DEPLOY_API" = "true" ] && API_TAG="$TAG"` termina com status
+      # 1 quando o teste é falso e abortaria o deploy parcial. O
+      # `set -euo pipefail` já interrompe erro real; os condicionais ficam em
+      # `if …; then …; fi`.
+      - name: Deploy
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        env:
+          TAG: ${{ needs.changes.outputs.tag }}
+          DEPLOY_API: ${{ needs.changes.outputs.api }}
+          DEPLOY_ADMIN: ${{ needs.changes.outputs.admin }}
+          DEPLOY_STOREFRONT: ${{ needs.changes.outputs.storefront }}
+          IMAGE_PREFIX: ${{ needs.changes.outputs.prefix }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SSH_USER: ${{ vars.SSH_USER }}
+        with:
+          host: ${{ vars.SSH_HOST }}
+          username: ${{ vars.SSH_USER }}
+          key: ${{ secrets.SSH_SECRET }}
+          fingerprint: ${{ vars.SSH_FINGERPRINT }}
+          envs: TAG,DEPLOY_API,DEPLOY_ADMIN,DEPLOY_STOREFRONT,IMAGE_PREFIX,REGISTRY_USER,REGISTRY_TOKEN,SSH_USER
+          script: |
+            set -euo pipefail
+
+            DEPLOY_DIR=/opt/open-commerce
+            RELEASE="$DEPLOY_DIR/release.env"
+            DOCKER_CONFIG="$DEPLOY_DIR/.docker"
+
+            # 750 root:deploy, igual ao passo manual do README. Não mexe no .env.
+            sudo install -d -m 750 -g deploy "$DEPLOY_DIR"
+            sudo install -d -m 700 "$DOCKER_CONFIG"
+            if ! sudo test -f "$DEPLOY_DIR/.env"; then
+              echo "ERRO: $DEPLOY_DIR/.env não existe. Copie deploy/.env.example, preencha e rode chmod 600 antes do primeiro deploy."
+              exit 1
+            fi
+            sudo chmod 600 "$DEPLOY_DIR/.env"
+            sudo mv "/home/$SSH_USER/open-commerce-deploy/docker-compose.yml" "$DEPLOY_DIR/docker-compose.yml"
+            rm -rf "/home/$SSH_USER/open-commerce-deploy"
+
+            # release.env guarda a tag em produção de cada serviço. Só a do
+            # serviço buildado nesta execução muda. Lê só as três chaves —
+            # não faz eval do arquivo.
+            API_TAG=latest
+            ADMIN_TAG=latest
+            STOREFRONT_TAG=latest
+            if sudo test -f "$RELEASE"; then
+              parsed_api=$(sudo awk -F= '$1=="API_TAG" { print substr($0, index($0, "=") + 1) }' "$RELEASE")
+              parsed_admin=$(sudo awk -F= '$1=="ADMIN_TAG" { print substr($0, index($0, "=") + 1) }' "$RELEASE")
+              parsed_storefront=$(sudo awk -F= '$1=="STOREFRONT_TAG" { print substr($0, index($0, "=") + 1) }' "$RELEASE")
+              if [ -n "$parsed_api" ]; then
+                API_TAG=$parsed_api
+              fi
+              if [ -n "$parsed_admin" ]; then
+                ADMIN_TAG=$parsed_admin
+              fi
+              if [ -n "$parsed_storefront" ]; then
+                STOREFRONT_TAG=$parsed_storefront
+              fi
+            fi
+            if [ "$DEPLOY_API" = "true" ]; then
+              API_TAG="$TAG"
+            fi
+            if [ "$DEPLOY_ADMIN" = "true" ]; then
+              ADMIN_TAG="$TAG"
+            fi
+            if [ "$DEPLOY_STOREFRONT" = "true" ]; then
+              STOREFRONT_TAG="$TAG"
+            fi
+            echo "api=$API_TAG admin=$ADMIN_TAG storefront=$STOREFRONT_TAG"
+
+            # O primeiro deploy ainda não tem release.env, e o compose recusa
+            # --env-file num arquivo ausente. Nos seguintes, o arquivo antigo
+            # fica até o up terminar; as tags novas entram pelo ambiente
+            # (o shell ganha do --env-file) e só então o arquivo é reescrito.
+            if ! sudo test -f "$RELEASE"; then
+              printf 'API_TAG=%s\nADMIN_TAG=%s\nSTOREFRONT_TAG=%s\n' "$API_TAG" "$ADMIN_TAG" "$STOREFRONT_TAG" | sudo tee "$RELEASE" > /dev/null
+            fi
+
+            # Login isolado: não mexe na credencial de outros projetos da mesma VPS.
+            echo "$REGISTRY_TOKEN" | sudo docker --config "$DOCKER_CONFIG" login ghcr.io -u "$REGISTRY_USER" --password-stdin
+            sudo chmod 600 "$DOCKER_CONFIG/config.json"
+
+            cd "$DEPLOY_DIR"
+            compose() {
+              sudo env API_TAG="$API_TAG" ADMIN_TAG="$ADMIN_TAG" STOREFRONT_TAG="$STOREFRONT_TAG" IMAGE_PREFIX="$IMAGE_PREFIX" \
+                docker --config "$DOCKER_CONFIG" compose --env-file .env --env-file release.env "$@"
+            }
+            compose pull
+            # Serviço com a mesma imagem e a mesma config não é recriado.
+            compose up -d --remove-orphans
+            printf 'API_TAG=%s\nADMIN_TAG=%s\nSTOREFRONT_TAG=%s\n' "$API_TAG" "$ADMIN_TAG" "$STOREFRONT_TAG" | sudo tee "$RELEASE" > /dev/null
+            sudo docker --config "$DOCKER_CONFIG" image prune -f
+            # O token expira com o job: não há por que deixá-lo no disco.
+            sudo docker --config "$DOCKER_CONFIG" logout ghcr.io
+
+      # O painel e a loja podem ainda estar subindo: os curls tentam de novo.
+      # No erro, os logs usam o mesmo --config e as tags de release.env.
+      - name: Smoke test
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
+        with:
+          host: ${{ vars.SSH_HOST }}
+          username: ${{ vars.SSH_USER }}
+          key: ${{ secrets.SSH_SECRET }}
+          fingerprint: ${{ vars.SSH_FINGERPRINT }}
+          script: |
+            set -euo pipefail
+
+            cd /opt/open-commerce
+            dump() {
+              sudo docker --config /opt/open-commerce/.docker compose --env-file .env --env-file release.env logs --tail 100 || true
+            }
+
+            for i in $(seq 1 15); do
+              if curl -fsS http://127.0.0.1:3360/health > /dev/null; then
+                echo "API OK"
+                break
+              fi
+              if [ "$i" -eq 15 ]; then
+                echo "ERRO: API não respondeu em http://127.0.0.1:3360/health"
+                dump
+                exit 1
+              fi
+              sleep 4
+            done
+
+            for i in $(seq 1 15); do
+              code=$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8098/ || true)
+              if [ "$code" = "200" ]; then
+                echo "ADMIN HTTP $code"
+                break
+              fi
+              if [ "$i" -eq 15 ]; then
+                echo "ERRO: admin não respondeu HTTP 200 em http://127.0.0.1:8098/ (último código: ${code})"
+                dump
+                exit 1
+              fi
+              sleep 4
+            done
+
+            for i in $(seq 1 15); do
+              code=$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:8097/ || true)
+              if [ "$code" = "200" ]; then
+                echo "STOREFRONT HTTP $code"
+                break
+              fi
+              if [ "$i" -eq 15 ]; then
+                echo "ERRO: storefront não respondeu HTTP 200 em http://127.0.0.1:8097/ (último código: ${code})"
+                dump
+                exit 1
+              fi
+              sleep 4
+            done

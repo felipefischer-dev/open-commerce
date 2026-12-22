@@ -1,0 +1,9 @@
+{
+  "extends": "@open-commerce/tsconfig/react.json",
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["./src/*"]
+    }
+  },
+  "include": ["src"]
+}

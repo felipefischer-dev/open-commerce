@@ -1,0 +1,31 @@
+{
+  "name": "open-commerce",
+  "private": true,
+  "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo dev",
+    "build": "turbo build",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "typecheck": "turbo typecheck",
+    "build-packages": "turbo build --filter=@open-commerce/shared",
+    "prepare": "husky",
+    "test": "turbo test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
+    "pnpm": "12.25.1",
+    "turbo": "^2.11.13"
+  },
+  "lint-staged": {
+    "*.{js,jsx,ts,tsx,json,css,mjs,cjs}": [
+      "biome check --write --no-errors-on-unmatched --error-on-warnings"
+    ]
+  },
+  "license": "MIT"
+}

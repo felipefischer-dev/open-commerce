@@ -1,0 +1,46 @@
+# Contexto de build do Docker — mantenha enxuto e sem segredos.
+.git
+.github
+.husky
+.vscode
+.agents
+.claude
+
+# artefatos e dependências (reinstalados/rebuildados dentro da imagem)
+node_modules
+**/node_modules
+dist
+**/dist
+build
+**/build
+.turbo
+**/.turbo
+*.tsbuildinfo
+**/*.tsbuildinfo
+
+# segredos e envs locais: nada de .env entra na imagem
+.env
+.env.*
+**/.env
+**/.env.*
+
+# logs, temporários e ruído
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+coverage
+tmp
+**/tmp
+
+# docs / tarefas / deploy (o deploy da VPS não faz parte da imagem)
+tasks
+deploy
+docs
+*.md
+
+# docker
+Dockerfile
+**/Dockerfile
+docker-compose.yml
+.dockerignore

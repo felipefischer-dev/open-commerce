@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, tipos, testes e build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Node.js
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Instalar
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile
+
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  # Sobe a instalação do README do zero, com o Mongo do compose.
+  docker:
+    name: Instalação com Docker
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Subir
+        run: |
+          sed "s|localhost:27017|mongo:27017|; s|^JWT_SECRET=.*|JWT_SECRET=$(openssl rand -hex 32)|" .env.example > .env
+          docker compose --profile mongo up -d --build --wait --wait-timeout 180
+
+      - name: Conferir
+        run: |
+          set -euo pipefail
+          curl -fsS http://127.0.0.1:3360/health
+          curl -fsS http://127.0.0.1:8098/ | grep -q 'id="root"'
+          curl -fsS http://127.0.0.1:8097/ | grep -q '<h1'
+
+          password=$(docker compose exec -T api node dist/seed.js | sed -n 's/^Senha: //p')
+          curl -fsS -o /dev/null -H 'content-type: application/json' \
+            -d "{\"login\":\"admin\",\"password\":\"$password\"}" \
+            http://127.0.0.1:8098/api/auth/login
+          echo "login pelo painel OK"
+
+      - name: Logs
+        if: failure()
+        run: docker compose --profile mongo logs --tail 100

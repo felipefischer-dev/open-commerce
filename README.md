@@ -1,0 +1,75 @@
+# Open Commerce
+
+Loja virtual de código aberto para o Brasil, que você instala no seu próprio servidor.
+
+> **Em desenvolvimento.** Hoje existem a base do projeto e o login do painel. Ainda não dá
+> para vender com ela.
+
+## Plano da primeira versão
+
+- [x] Monorepo, login do painel, CI e deploy
+- [ ] Produtos com variações, imagens e estoque
+- [ ] Loja com três temas e cores personalizáveis
+- [ ] Carrinho, pedidos, retirada e entrega por motoboy
+- [ ] Mercado Pago, com Pix e cartão
+- [ ] Frete pelo Melhor Envio
+- [ ] E-mails de pedido e guia de instalação
+
+Cada instalação atende uma loja.
+
+## Rodar em desenvolvimento
+
+Requisitos: Node.js 24, pnpm 12 e um MongoDB (o container abaixo ou um cluster gratuito no
+[Atlas](https://www.mongodb.com/atlas)).
+
+```bash
+cp .env.example .env                       # preencha JWT_SECRET
+docker compose --profile mongo up -d mongo # pule se usar o Atlas
+pnpm install
+pnpm build-packages
+pnpm --filter @open-commerce/api seed      # mostra a senha do painel uma única vez
+pnpm dev
+```
+
+| Aplicação | Endereço                     |
+| --------- | ---------------------------- |
+| Loja      | http://localhost:5174        |
+| Painel    | http://localhost:5173        |
+| API       | http://localhost:3333/health |
+
+## Rodar tudo com Docker
+
+No `.env`, use `MONGODB_URI=mongodb://mongo:27017/open-commerce` e preencha `JWT_SECRET`.
+
+```bash
+docker compose --profile mongo up -d --build
+docker compose exec api node dist/seed.js
+```
+
+A loja abre em http://localhost:8097 e o painel em http://localhost:8098. Para publicar em
+uma VPS, veja [deploy/README.md](deploy/README.md).
+
+## Estrutura
+
+```
+apps/api          Fastify, Zod, Typegoose (MongoDB)
+apps/admin        painel: React e Vite
+apps/storefront   loja: React Router com renderização no servidor
+packages/shared   enums e contratos entre API e telas
+.claude/skills    convenções do código, lidas também por agentes
+```
+
+As regras de arquitetura estão em [project.md](project.md).
+
+## Contribuir
+
+Abra uma issue antes de mudanças grandes. Antes do pull request, rode:
+
+```bash
+pnpm lint && pnpm typecheck && pnpm test && pnpm build
+```
+
+## Licença
+
+[MIT](LICENSE). A skill `frontend-design` é da Anthropic, sob
+[Apache 2.0](.claude/skills/frontend-design/LICENSE.txt).
