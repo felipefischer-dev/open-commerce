@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 import {
   fromStore,
+  isDirty,
+  type SavedStore,
   type StoreField,
   type StoreFormState,
+  shouldReplaceForm,
   validateStore,
 } from "@/lib/store-form";
 import type { Store } from "@/lib/types";
 
 export function useStoreForm(store: Store) {
-  const [saved, setSaved] = useState(() => ({
+  const [saved, setSaved] = useState<SavedStore>(() => ({
     state: fromStore(store),
     revision: store.revision,
   }));
@@ -20,7 +23,7 @@ export function useStoreForm(store: Store) {
   );
 
   const errors = validateStore(state);
-  const dirty = JSON.stringify(state) !== JSON.stringify(saved.state);
+  const dirty = isDirty(saved, state);
 
   function reset(next: Store): void {
     const fresh = fromStore(next);
@@ -30,9 +33,7 @@ export function useStoreForm(store: Store) {
     setSubmitted(false);
   }
 
-  // Uma leitura mais nova só entra se não houver nada digitado para perder.
-  // Com alterações na tela, a revisão antiga fica e o salvamento avisa (409).
-  if (store.revision > saved.revision && !dirty) reset(store);
+  if (shouldReplaceForm(saved, state, store.revision)) reset(store);
 
   useEffect(() => {
     if (!focusTarget) return;

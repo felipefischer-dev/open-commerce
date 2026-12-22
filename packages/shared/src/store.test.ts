@@ -4,6 +4,7 @@ import {
   formatDocument,
   formatPhone,
   isValidDocument,
+  isValidEmail,
   isValidPhone,
   normalizeDocument,
   normalizePhone,
@@ -40,4 +41,40 @@ test("aceita telefone com DDD, com ou sem o 55", () => {
   assert.equal(isValidPhone("11887654321"), false);
   assert.equal(formatPhone("11987654321"), "(11) 98765-4321");
   assert.equal(formatPhone("1133334444"), "(11) 3333-4444");
+});
+
+test("aceita e-mail comum e recusa o que quebraria o link", () => {
+  for (const right of [
+    "oi@loja.com.br",
+    "Lia.Souza+pedidos@minha-loja.com",
+    "a_b-c@x1.co",
+  ]) {
+    assert.ok(isValidEmail(right), right);
+  }
+  for (const wrong of [
+    "",
+    "oi",
+    "oi@",
+    "oi@loja",
+    "joão@loja.com",
+    "oi@lojão.com",
+    "a..b@loja.com",
+    ".a@loja.com",
+    "a.@loja.com",
+    "a@loja.com.br.",
+    "a@loja..com",
+    "a@-loja.com",
+    "a@b@loja.com",
+    "a?b@loja.com",
+    "a@loja.com?bcc=x",
+    "a&b@loja.com",
+    "a%0A@loja.com",
+    "d'avila@loja.com",
+    '"a"@loja.com',
+    "a b@loja.com",
+    "a@loja.com ",
+    "a@loja.com\n",
+  ]) {
+    assert.equal(isValidEmail(wrong), false, wrong);
+  }
 });

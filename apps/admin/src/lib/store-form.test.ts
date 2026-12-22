@@ -7,6 +7,7 @@ import {
   hasCustomColors,
   missingInfo,
   previewColors,
+  shouldReplaceForm,
   tidyColor,
   toPayload,
   validateStore,
@@ -97,4 +98,21 @@ test("contato e documento são opcionais, mas a tela avisa", () => {
     "endereço",
     "trocas e devoluções",
   ]);
+});
+
+test("o e-mail segue a mesma regra da API", () => {
+  const state = fromStore(store);
+  for (const email of ["joão@loja.com", "a..b@loja.com", "a@loja.com.br."]) {
+    assert.deepEqual([...validateStore({ ...state, email }).keys()], ["email"]);
+  }
+  assert.equal(validateStore({ ...state, email: " oi@loja.com " }).size, 0);
+});
+
+test("uma versão mais nova só entra se nada foi digitado", () => {
+  const saved = { state: fromStore(store), revision: 4 };
+  const typed = { ...saved.state, name: "Outro nome" };
+  assert.equal(shouldReplaceForm(saved, { ...saved.state }, 5), true);
+  assert.equal(shouldReplaceForm(saved, typed, 5), false);
+  assert.equal(shouldReplaceForm(saved, saved.state, 4), false);
+  assert.equal(shouldReplaceForm(saved, saved.state, 3), false);
 });

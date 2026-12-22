@@ -1,4 +1,4 @@
-import { apiGet } from "@/lib/api.server";
+import { apiGet, notFound } from "@/lib/api.server";
 import type { CatalogPage, CatalogProduct, Testimonial } from "@/lib/types";
 
 /** A seção é opcional: não pode segurar a página inicial. */
@@ -11,6 +11,8 @@ export async function listProducts(page: string): Promise<CatalogPage> {
 }
 
 export async function readProduct(slug: string): Promise<CatalogProduct> {
+  // O fetch resolveria "." e ".." para outro endereço da API.
+  if (slug === "." || slug === "..") throw notFound();
   return apiGet<CatalogProduct>(
     `/catalog/products/${encodeURIComponent(slug)}`,
   );

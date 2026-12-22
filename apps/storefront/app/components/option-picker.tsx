@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import type { CatalogProduct, CatalogVariant } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { withOption } from "@/lib/variants";
+import { optionTarget } from "@/lib/variants";
 
 /**
  * Cada valor é um link para a própria variação: funciona sem JavaScript, e o
@@ -19,7 +19,7 @@ export function OptionPicker({
       <legend className="font-medium wrap-anywhere">{option.name}</legend>
       <div className="mt-2 flex flex-wrap gap-2">
         {option.values.map((value) => {
-          const target = withOption(
+          const target = optionTarget(
             product.variants,
             selected,
             optionIndex,

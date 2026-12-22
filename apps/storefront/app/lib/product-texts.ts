@@ -38,3 +38,8 @@ export function orderMessage(
     ? `Olá! Quero pedir: ${item}, ${formatCents(variant.priceCents)}.`
     : `Olá! Quando volta a ter: ${item}?`;
 }
+
+/** Começo da descrição, sem partir um emoji ao meio. */
+export function summary(description: string): string {
+  return [...description].slice(0, 160).join("");
+}
