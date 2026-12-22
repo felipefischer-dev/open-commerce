@@ -178,6 +178,85 @@ describe("products routes", { concurrency: false }, () => {
     assert.deepEqual(await read(created.id), created);
   });
 
+  test("salva o resumo e a ficha e os mantém quando não vêm", async () => {
+    const fresh = await create();
+    assert.equal(fresh.summary, "");
+    assert.deepEqual(fresh.specs, []);
+
+    const specs = [
+      { name: "Material", value: "Algodão" },
+      { name: "Gramatura", value: "180 g/m²" },
+    ];
+    const created = await create({
+      summary: "  Leve e macia ",
+      specs: [{ name: " Material ", value: " Algodão " }, specs[1]],
+    });
+    assert.equal(created.summary, "Leve e macia");
+    assert.deepEqual(created.specs, specs);
+
+    const kept: ProductDto = (
+      await put(created.id, 0, { name: "Regata" })
+    ).json();
+    assert.equal(kept.name, "Regata");
+    assert.equal(kept.summary, "Leve e macia");
+    assert.deepEqual(kept.specs, specs);
+
+    const cleared = await put(created.id, 1, { summary: "", specs: [] });
+    assert.equal(cleared.statusCode, 200, cleared.body);
+    assert.equal(cleared.json().summary, "");
+    assert.deepEqual(cleared.json().specs, []);
+    assert.deepEqual(await read(created.id), cleared.json());
+  });
+
+  test("recusa ficha repetida e textos fora do limite", async () => {
+    function spec(name: string, value = "x") {
+      return { name, value };
+    }
+    function lines(count: number) {
+      return Array.from({ length: count }, (_, i) => spec(`Linha ${i}`));
+    }
+    await expectRejected(
+      { specs: [spec("Dimensão"), spec("DIMENSAO ")] },
+      /^A ficha tem linhas com o mesmo nome$/,
+    );
+    await expectRejected({ specs: lines(13) }, /até 12 linhas/);
+    await expectRejected({ specs: [spec(" ")] }, /nome da linha/);
+    await expectRejected({ specs: [spec("a".repeat(41))] }, /até 40/);
+    await expectRejected({ specs: [spec("Cor", " ")] }, /valor da linha/);
+    await expectRejected({ specs: [spec("Cor", "a".repeat(201))] }, /até 200/);
+    await expectRejected({ summary: "a".repeat(81) }, /até 80/);
+    await create({
+      summary: "a".repeat(80),
+      specs: [...lines(11), spec("a".repeat(40), "a".repeat(200))],
+    });
+  });
+
+  test("o produto salvo antes do resumo e da ficha abre normalmente", async () => {
+    const { ProductModel } = await import("../../models/product.model.js");
+    const { id, slug } = await create({ status: ProductStatus.PUBLISHED });
+    await addPhotos(id, 1);
+    const other = await create({
+      name: "Outro",
+      status: ProductStatus.PUBLISHED,
+    });
+    await ProductModel.collection.updateMany(
+      {},
+      { $unset: { summary: "", specs: "" } },
+    );
+    const stored = await ProductModel.collection.findOne({ slug });
+    assert.ok(stored && !("specs" in stored) && !("summary" in stored));
+
+    const list = (await app.inject("/catalog/products")).json();
+    const page = (await app.inject(`/catalog/products/${other.slug}`)).json();
+    const seen = [await read(id), ...list.items, page, ...page.related];
+    assert.equal(seen.length, 5);
+    for (const product of seen) {
+      assert.equal(product.summary, "");
+      assert.deepEqual(product.specs, []);
+    }
+    assert.equal((await put(id, 0)).statusCode, 200);
+  });
+
   test("answers 404 for an unknown product and 400 for a bad id", async () => {
     const url = `/products/${UNKNOWN_ID}`;
     assert.equal((await api.send("GET", url)).statusCode, 404);
@@ -593,6 +672,22 @@ describe("products routes", { concurrency: false }, () => {
     );
     assert.equal(s3.objects.size, 0);
     assert.deepEqual((await read(product.id)).images, []);
+  });
+
+  test("uma falha do banco depois do envio não deixa arquivos", async () => {
+    const product = await create();
+    const interleaved = interleaveBefore("findOneAndUpdate", async () => {
+      assert.equal(s3.objects.size, 2);
+      throw new Error("banco fora do ar");
+    });
+    try {
+      const response = await api.upload(product.id, await photo());
+      assert.equal(response.statusCode, 500);
+      assert.ok(interleaved.ran());
+    } finally {
+      interleaved.restore();
+    }
+    assert.equal(s3.objects.size, 0);
   });
 
   test("reorders the photos and saves the alt text", async () => {

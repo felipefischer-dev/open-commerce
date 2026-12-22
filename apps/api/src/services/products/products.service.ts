@@ -29,6 +29,11 @@ export interface ProductOptionDto {
   values: string[];
 }
 
+export interface ProductSpecDto {
+  name: string;
+  value: string;
+}
+
 export interface ProductVariantDto {
   id: string;
   /** Um valor por opção, na ordem de `options`. Vazio em produto sem opções. */
@@ -51,6 +56,8 @@ export interface ProductDto {
   slug: string;
   name: string;
   description: string;
+  summary: string;
+  specs: ProductSpecDto[];
   status: ProductStatus;
   availability: ProductAvailability;
   priceCents: number;
@@ -79,7 +86,15 @@ export interface ProductSummaryDto {
   updatedAt: string;
 }
 
-type ProductLean = Omit<Product, "id" | "_id"> & { _id: unknown };
+/** Produtos salvos antes destes campos não os têm, e o `.lean()` não os completa. */
+export type LateProductFields = Partial<Pick<Product, "summary" | "specs">>;
+
+type ProductLean = Omit<Product, "id" | "_id" | keyof LateProductFields> &
+  LateProductFields & { _id: unknown };
+
+export function toSpecs(specs: LateProductFields["specs"]): ProductSpecDto[] {
+  return (specs ?? []).map(({ name, value }) => ({ name, value }));
+}
 
 export function toProduct(row: ProductLean): ProductDto {
   return {
@@ -87,6 +102,8 @@ export function toProduct(row: ProductLean): ProductDto {
     slug: row.slug,
     name: row.name,
     description: row.description,
+    summary: row.summary ?? "",
+    specs: toSpecs(row.specs),
     status: row.status,
     availability: row.availability,
     priceCents: row.priceCents,
@@ -197,7 +214,7 @@ function resolveVariants(
 
 export async function list(): Promise<ProductSummaryDto[]> {
   const rows = await ProductModel.find()
-    .select("-description")
+    .select("-description -specs")
     .sort({ updatedAt: -1, _id: -1 })
     .lean();
   return rows.map(toSummary);

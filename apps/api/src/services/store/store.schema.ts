@@ -4,10 +4,18 @@ import {
   isValidPhone,
   normalizeDocument,
   normalizePhone,
+  STORE_ABOUT_MAX_LENGTH,
   STORE_ADDRESS_MAX_LENGTH,
   STORE_EMAIL_MAX_LENGTH,
+  STORE_INTRO_MAX_LENGTH,
+  STORE_LEGAL_NAME_MAX_LENGTH,
   STORE_NAME_MAX_LENGTH,
+  STORE_PAYMENT_INFO_MAX_LENGTH,
+  STORE_PHOTO_ALT_MAX_LENGTH,
   STORE_RETURN_POLICY_MAX_LENGTH,
+  STORE_SHIPPING_INFO_MAX_LENGTH,
+  STORE_TAGLINE_MAX_LENGTH,
+  StoreImageSlot,
   StoreTheme,
 } from "@open-commerce/shared";
 import { z } from "zod";
@@ -65,6 +73,36 @@ export const saveStoreSchema = z.object(
       "trocas e devoluções",
       STORE_RETURN_POLICY_MAX_LENGTH,
     ),
+    // Ausente mantém o que está salvo.
+    legalName: optionalText(
+      "a razão social",
+      STORE_LEGAL_NAME_MAX_LENGTH,
+    ).optional(),
+    tagline: optionalText(
+      "a frase de abertura",
+      STORE_TAGLINE_MAX_LENGTH,
+    ).optional(),
+    intro: optionalText("o texto de apoio", STORE_INTRO_MAX_LENGTH).optional(),
+    about: optionalText(
+      "a história da loja",
+      STORE_ABOUT_MAX_LENGTH,
+    ).optional(),
+    coverAlt: optionalText(
+      "a descrição da foto de capa",
+      STORE_PHOTO_ALT_MAX_LENGTH,
+    ).optional(),
+    aboutPhotoAlt: optionalText(
+      "a descrição da foto da história",
+      STORE_PHOTO_ALT_MAX_LENGTH,
+    ).optional(),
+    paymentInfo: optionalText(
+      "o pagamento",
+      STORE_PAYMENT_INFO_MAX_LENGTH,
+    ).optional(),
+    shippingInfo: optionalText(
+      "o frete",
+      STORE_SHIPPING_INFO_MAX_LENGTH,
+    ).optional(),
     /** A que veio na leitura. */
     revision: z.number(revisionMessage).int().min(0, revisionMessage),
   },
@@ -72,3 +110,7 @@ export const saveStoreSchema = z.object(
 );
 
 export type SaveStoreInput = z.infer<typeof saveStoreSchema>;
+
+export const storeImageParamsSchema = z.object({
+  slot: z.enum(StoreImageSlot, "Foto da loja inválida"),
+});
