@@ -57,10 +57,17 @@ botões e a do fundo, com prévia antes de salvar. As outras cores são calculad
 continuar legível. CPF ou CNPJ, endereço, contato e trocas aparecem no rodapé; o que ficar em
 branco não aparece.
 
+## Depoimentos de clientes
+
+No painel, em **Depoimentos**, você cadastra o que os clientes escreveram sobre a loja. Use só
+depoimentos reais e com a autorização do cliente: o cadastro pede essa confirmação e guarda a
+data. A seção começa desligada. Depois de ligada, a página inicial sorteia até seis
+depoimentos visíveis a cada visita.
+
 ## Fotos no Cloudflare R2
 
-As fotos dos produtos ficam em um bucket do Cloudflare R2. Sem ele, a loja funciona
-normalmente e só o envio de fotos fica desligado.
+As fotos dos produtos e dos depoimentos ficam em um bucket do Cloudflare R2. Sem ele, a loja
+funciona normalmente e só o envio de fotos fica desligado.
 
 1. No painel da Cloudflare, abra o R2 e crie um bucket. Deixe-o privado: quem entrega as
    fotos é a API.

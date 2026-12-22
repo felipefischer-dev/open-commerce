@@ -1,18 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { PRODUCT_MAX_IMAGES } from "@open-commerce/shared";
 import { Types } from "mongoose";
-import {
-  assertStorageEnabled,
-  discardObjects,
-  putObject,
-} from "../../infra/storage.js";
-import {
-  type ProcessedImage,
-  processImage,
-} from "../../internal/image-processing.js";
+import { assertStorageEnabled, discardObjects } from "../../infra/storage.js";
+import { processImage } from "../../internal/image-processing.js";
+import { uploadBoth } from "../../internal/photo-storage.js";
 import { ProductModel } from "../../models/product.model.js";
 import { httpError } from "../../utils/errors.js";
-import { MEDIA_CONTENT_TYPE, mediaKeys } from "../../utils/media.js";
+import { mediaKeys } from "../../utils/media.js";
 import type { ArrangeImagesInput } from "./products.schema.js";
 import {
   type ProductDto,
@@ -26,28 +20,6 @@ function tooManyImages() {
     409,
     `Cada produto pode ter até ${PRODUCT_MAX_IMAGES} fotos`,
   );
-}
-
-async function uploadBoth(
-  keys: { large: string; thumb: string },
-  image: ProcessedImage,
-): Promise<void> {
-  // Espera os dois envios: apagar com um deles em andamento deixaria sobra.
-  const results = await Promise.allSettled([
-    putObject({
-      key: keys.large,
-      body: image.large,
-      contentType: MEDIA_CONTENT_TYPE,
-    }),
-    putObject({
-      key: keys.thumb,
-      body: image.thumb,
-      contentType: MEDIA_CONTENT_TYPE,
-    }),
-  ]);
-  for (const result of results) {
-    if (result.status === "rejected") throw result.reason;
-  }
 }
 
 /** `readPhoto` só roda depois das conferências que não dependem do arquivo. */
