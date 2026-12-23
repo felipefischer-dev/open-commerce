@@ -1,8 +1,11 @@
 import { headlineSize } from "@open-commerce/shared";
 import type { FocusEvent, KeyboardEvent } from "react";
 import { Link, NavLink, useLocation } from "react-router";
+import { useCart } from "@/hooks/use-cart";
+import { countUnits } from "@/lib/cart";
+import { unitsLabel } from "@/lib/cart-texts";
 import { hasContact } from "@/lib/purchase";
-import { storeName, useStore } from "@/lib/store";
+import { storeName, useCheckoutEnabled, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /** Nome comprido desce de tamanho em vez de empurrar o menu. */
@@ -38,8 +41,32 @@ function closeOnLeave(event: FocusEvent<HTMLDetailsElement>): void {
   if (target && !menu.contains(target)) menu.open = false;
 }
 
+/** Fica fora do menu: no celular, aparece sem abrir nada. */
+function CartLink() {
+  const units = countUnits(useCart() ?? []);
+  return (
+    <NavLink
+      to="/carrinho"
+      end
+      aria-label={units > 0 ? `Carrinho, ${unitsLabel(units)}` : undefined}
+      className="group inline-flex min-h-11 shrink-0 items-center gap-1.5 font-medium max-md:ml-auto label:font-semibold"
+    >
+      {/* O traço do link fica só na palavra, fora do círculo. */}
+      <span className="decoration-2 underline-offset-[7px] group-hover:underline group-aria-[current=page]:underline">
+        Carrinho
+      </span>
+      {units > 0 ? (
+        <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full border border-current px-1.5 text-[0.8125rem] leading-none font-semibold tabular-nums">
+          {units > 99 ? "99+" : units}
+        </span>
+      ) : null}
+    </NavLink>
+  );
+}
+
 export function StoreHeader() {
   const store = useStore();
+  const checkoutEnabled = useCheckoutEnabled();
   const location = useLocation();
   const name = storeName(store);
   const links = navLinks(store.about !== "");
@@ -54,12 +81,19 @@ export function StoreHeader() {
         !home && "showcase:border-b",
       )}
     >
-      <div className="flex min-h-15 items-center gap-8 px-(--gutter) py-1.5 lg:min-h-19 workbench:min-h-17 workbench:lg:min-h-23 label:min-h-16 label:lg:min-h-21">
+      <div
+        className={cn(
+          "flex min-h-15 items-center gap-8 px-(--gutter) py-1.5 lg:min-h-19 workbench:min-h-17 workbench:lg:min-h-23 label:min-h-16 label:lg:min-h-21",
+          checkoutEnabled && "max-md:gap-2.5 md:gap-7",
+        )}
+      >
         <Link
           to="/"
           className={cn(
             "inline-flex min-h-11 min-w-0 items-center text-balance display showcase:font-bold showcase:tracking-[-0.035em] workbench:font-semibold",
             NAME_SIZES[headlineSize(name)],
+            // Com o carrinho ao lado, o nome comprido tem menos largura.
+            checkoutEnabled && "max-md:text-wrap max-md:leading-tight",
           )}
         >
           {store.logo ? (
@@ -89,12 +123,16 @@ export function StoreHeader() {
             </a>
           ) : null}
         </nav>
+        {checkoutEnabled ? <CartLink /> : null}
         {/* A chave remonta o menu fechado a cada navegação. */}
         <details
           key={`${location.key}${location.hash}`}
           onKeyDown={closeOnEscape}
           onBlur={closeOnLeave}
-          className="group ml-auto shrink-0 md:hidden"
+          className={cn(
+            "group shrink-0 md:hidden",
+            !checkoutEnabled && "ml-auto",
+          )}
         >
           <summary className="-mr-3 flex min-h-11 min-w-11 cursor-pointer list-none items-center px-3 font-medium label:font-semibold [&::-webkit-details-marker]:hidden">
             <span className="group-open:hidden">Menu</span>

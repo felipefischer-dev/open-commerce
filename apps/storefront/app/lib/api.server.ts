@@ -8,9 +8,26 @@ function apiUrl(): string {
 export function requestApi(
   path: string,
   timeoutMs = TIMEOUT_MS,
+  init: Omit<RequestInit, "signal"> = {},
 ): Promise<Response> {
   return fetch(`${apiUrl()}${path}`, {
+    ...init,
     signal: AbortSignal.timeout(timeoutMs),
+  });
+}
+
+/** Quem chama decide o que fazer com o erro: a resposta vem como chegou. */
+export function apiPost(
+  path: string,
+  body: unknown,
+  { headers, timeoutMs }: { headers?: HeadersInit; timeoutMs?: number } = {},
+): Promise<Response> {
+  const sent = new Headers(headers);
+  sent.set("content-type", "application/json");
+  return requestApi(path, timeoutMs, {
+    method: "POST",
+    headers: sent,
+    body: JSON.stringify(body),
   });
 }
 

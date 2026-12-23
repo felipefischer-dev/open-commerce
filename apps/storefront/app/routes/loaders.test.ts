@@ -34,8 +34,8 @@ function stubCatalog(
   respondTestimonials: Parameters<typeof stubApi>[0] = () =>
     Response.json(TESTIMONIALS),
 ): string[] {
-  return stubApi((url, signal) => {
-    if (isTestimonials(url)) return respondTestimonials(url, signal);
+  return stubApi((url, signal, init) => {
+    if (isTestimonials(url)) return respondTestimonials(url, signal, init);
     const count = url.includes("withPhoto=true") ? withPhoto : all;
     return Response.json({
       items: items(count),

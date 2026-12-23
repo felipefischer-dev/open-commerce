@@ -1,4 +1,6 @@
 import type {
+  CartItemStatus,
+  DeliveryMethod,
   ProductAvailability,
   StoreColors,
   StoreTheme,
@@ -113,4 +115,68 @@ export interface Testimonial {
   rating: number | null;
   source: TestimonialSource;
   photo: TestimonialPhoto | null;
+}
+
+/** O que o carrinho guarda. Nome, preço e estoque vêm sempre do orçamento. */
+export interface CartItem {
+  slug: string;
+  variantId: string;
+  quantity: number;
+}
+
+export interface Destination {
+  /** Só os dígitos. */
+  postalCode: string;
+  city: string;
+  state: string;
+}
+
+export interface QuoteInput {
+  items: readonly CartItem[];
+  /** null: só dá para saber da retirada. */
+  destination: Destination | null;
+}
+
+export interface QuotedItem extends CartItem {
+  /** Vazio quando o produto saiu da loja. */
+  name: string;
+  /** "Cor: Azul, Tamanho: P"; vazio sem opções. */
+  variantLabel: string;
+  thumbUrl: string | null;
+  unitPriceCents: number;
+  status: CartItemStatus;
+  /** Só quando não há o bastante. */
+  maxQuantity: number | null;
+}
+
+export interface DeliveryOption {
+  id: string;
+  method: DeliveryMethod;
+  name: string;
+  description: string;
+  /** null: combinado direto com a loja. */
+  priceCents: number | null;
+  /** Prazo da entrega, depois da produção; null: a combinar. */
+  days: number | null;
+}
+
+export interface CheckoutQuote {
+  /** Falso: a loja ainda não fecha pedidos pelo site. */
+  enabled: boolean;
+  /** Na ordem pedida. */
+  items: QuotedItem[];
+  /** Só os itens sem problema. */
+  subtotalCents: number;
+  /** O maior prazo entre os itens sem problema. */
+  productionDays: number;
+  deliveryOptions: DeliveryOption[];
+  carrierFailed: boolean;
+}
+
+export interface PostalAddress {
+  /** Vazios em cidade de CEP único. */
+  street: string;
+  district: string;
+  city: string;
+  state: string;
 }

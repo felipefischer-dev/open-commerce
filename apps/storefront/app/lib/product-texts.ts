@@ -19,7 +19,7 @@ export function priceLabel({
   return minPriceCents === maxPriceCents ? price : `A partir de ${price}`;
 }
 
-function days(count: number): string {
+export function days(count: number): string {
   return count === 1 ? "1 dia" : `${count} dias`;
 }
 
@@ -90,6 +90,16 @@ export function orderMessage(
   return variant.available
     ? `Olá! Quero pedir: ${item}, ${formatCents(variant.priceCents)}.`
     : `Olá! Quando volta a ter: ${item}?`;
+}
+
+/** Com o carrinho ligado, o contato é para tirar dúvida. */
+export function questionMessage(
+  product: CatalogProduct,
+  variant: CatalogVariant,
+): string {
+  const choice = describeVariant(product, variant);
+  const item = choice ? `${product.name} (${choice})` : product.name;
+  return `Olá! Tenho uma dúvida sobre: ${item}.`;
 }
 
 /** Começo da descrição, sem partir um emoji ao meio. */

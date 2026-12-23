@@ -4,6 +4,8 @@ import {
   type ShouldRevalidateFunctionArgs,
   useSearchParams,
 } from "react-router";
+import { AddToCart } from "@/components/add-to-cart";
+import { ProductDelivery } from "@/components/delivery-estimate";
 import { FitText } from "@/components/fit-text";
 import { Gallery } from "@/components/gallery";
 import { OptionPicker } from "@/components/option-picker";
@@ -13,8 +15,13 @@ import { PurchaseBlock } from "@/components/purchase-block";
 import { SpecSheet } from "@/components/spec-sheet";
 import { TileName, TypeTile } from "@/components/type-tile";
 import { contactAction } from "@/lib/contact";
-import { deadlineLabel, orderMessage, summary } from "@/lib/product-texts";
-import { useStore } from "@/lib/store";
+import {
+  deadlineLabel,
+  orderMessage,
+  questionMessage,
+  summary,
+} from "@/lib/product-texts";
+import { useCheckoutEnabled, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { selectVariant } from "@/lib/variants";
 import { CatalogRequests } from "@/requests/catalog.requests.server";
@@ -42,8 +49,10 @@ export default function ProductPage({
   const store = useStore();
   const [searchParams] = useSearchParams();
   const variant = selectVariant(product.variants, searchParams.get("variacao"));
+  const inCart = useCheckoutEnabled() && variant?.available === true;
+  const message = inCart ? questionMessage : orderMessage;
   const contact = variant
-    ? contactAction(store, product.name, orderMessage(product, variant))
+    ? contactAction(store, product.name, message(product, variant))
     : null;
   const related = product.related.slice(0, rowMax(store.theme));
 
@@ -133,7 +142,34 @@ export default function ProductPage({
               </p>
             </>
           ) : null}
-          {contact ? (
+          {inCart ? (
+            <>
+              {/* A chave apaga a entrega calculada para o produto anterior. */}
+              <ProductDelivery
+                key={product.slug}
+                slug={product.slug}
+                variantId={variant.id}
+                message={questionMessage(product, variant)}
+              />
+              {/* A chave apaga o aviso da variação anterior. */}
+              <AddToCart
+                key={variant.id}
+                slug={product.slug}
+                variantId={variant.id}
+              />
+            </>
+          ) : null}
+          {contact && inCart ? (
+            <p className="mt-2 text-center">
+              <a
+                href={contact.href}
+                className="inline-flex min-h-11 items-center link"
+              >
+                Tirar dúvida {contact.channel}
+              </a>
+            </p>
+          ) : null}
+          {contact && !inCart ? (
             <a
               href={contact.href}
               className="mt-4.5 btn min-h-14 w-full text-[1.0625rem]"

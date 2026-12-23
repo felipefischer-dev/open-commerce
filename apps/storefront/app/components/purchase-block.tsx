@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { SellerLines } from "@/components/seller";
-import { hasSeller } from "@/lib/purchase";
-import { useStore } from "@/lib/store";
+import { hasSeller, purchaseTerms } from "@/lib/purchase";
+import { useCheckoutEnabled, useStore } from "@/lib/store";
 
 function Row({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -16,9 +16,18 @@ function Row({ title, children }: { title: string; children: ReactNode }) {
 const TO_AGREE = "Combinado com a loja antes de fechar o pedido.";
 
 /** O que a pessoa pergunta antes de pagar, junto do botão. */
-export function PurchaseBlock() {
+export function PurchaseBlock({
+  checkoutEnabled,
+}: {
+  /** O que o orçamento respondeu; sem ele, vale o que a raiz sabia. */
+  checkoutEnabled?: boolean;
+}) {
   const store = useStore();
-  const { paymentInfo, shippingInfo } = store;
+  const known = useCheckoutEnabled();
+  const { paymentInfo, shippingInfo } = purchaseTerms(
+    store,
+    checkoutEnabled ?? known,
+  );
   return (
     <dl className="mt-5.5 divide-y rounded-base border text-[0.9375rem]">
       {paymentInfo || shippingInfo ? (

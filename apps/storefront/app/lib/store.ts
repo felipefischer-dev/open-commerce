@@ -27,7 +27,12 @@ const FALLBACK: Store = {
 };
 
 export function useStore(): Store {
-  return useRouteLoaderData<typeof loader>("root") ?? FALLBACK;
+  return useRouteLoaderData<typeof loader>("root")?.store ?? FALLBACK;
+}
+
+/** Falso também quando não deu para saber: a venda segue pelo contato. */
+export function useCheckoutEnabled(): boolean {
+  return useRouteLoaderData<typeof loader>("root")?.checkoutEnabled ?? false;
 }
 
 export function storeName(store: Store): string {

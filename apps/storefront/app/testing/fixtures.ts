@@ -1,4 +1,6 @@
 import {
+  CartItemStatus,
+  DeliveryMethod,
   ProductAvailability,
   STORE_THEME_COLORS,
   StoreTheme,
@@ -8,6 +10,9 @@ import type {
   CatalogImage,
   CatalogItem,
   CatalogProduct,
+  CheckoutQuote,
+  DeliveryOption,
+  QuotedItem,
   Store,
   Testimonial,
 } from "@/lib/types";
@@ -125,4 +130,56 @@ export function testimonials(count: number): Testimonial[] {
   return Array.from({ length: count }, (_, index) =>
     testimonial(String(index + 1)),
   );
+}
+
+/** "1" vira o identificador de 24 letras de uma variação. */
+export function variantId(id: string): string {
+  return id.padStart(24, "0");
+}
+
+export function quoted(
+  id: string,
+  fields: Partial<QuotedItem> = {},
+): QuotedItem {
+  return {
+    slug: `produto-${id}`,
+    variantId: variantId(id),
+    quantity: 1,
+    name: `Produto ${id}`,
+    variantLabel: "",
+    thumbUrl: null,
+    unitPriceCents: 5990,
+    status: CartItemStatus.OK,
+    maxQuantity: null,
+    ...fields,
+  };
+}
+
+export function deliveryOption(
+  fields: Partial<DeliveryOption> = {},
+): DeliveryOption {
+  return {
+    id: "carrier:1",
+    method: DeliveryMethod.CARRIER,
+    name: "Correios PAC",
+    description: "",
+    priceCents: 2748,
+    days: 7,
+    ...fields,
+  };
+}
+
+export function quoteOf(
+  items: QuotedItem[],
+  fields: Partial<CheckoutQuote> = {},
+): CheckoutQuote {
+  return {
+    enabled: true,
+    items,
+    subtotalCents: 5990,
+    productionDays: 3,
+    deliveryOptions: [],
+    carrierFailed: false,
+    ...fields,
+  };
 }
