@@ -14,7 +14,7 @@ const BUCKET = "fotos";
 
 const INPUT = {
   name: "Oficina da Lia",
-  theme: StoreTheme.ATELIER,
+  theme: StoreTheme.WORKBENCH,
   colors: { primary: "#2f5d46", background: "#eef1ec" },
   document: "",
   address: "",
@@ -209,7 +209,7 @@ describe("fotos da loja", { concurrency: false }, () => {
     const { cover, revision, theme } = await upload(StoreImageSlot.COVER);
     assert.ok(cover);
     assert.equal(revision, 0);
-    assert.equal(theme, StoreTheme.ESSENTIAL);
+    assert.equal(theme, StoreTheme.SHOWCASE);
 
     const saved = await api.send("PUT", "/store", INPUT);
     assert.equal(saved.statusCode, 200, saved.body);

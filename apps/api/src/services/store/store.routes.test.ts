@@ -25,7 +25,7 @@ import type { StoreDto } from "./store.service.js";
 
 const INPUT = {
   name: "Oficina da Lia",
-  theme: StoreTheme.ATELIER,
+  theme: StoreTheme.WORKBENCH,
   colors: { primary: "#2F5D46", background: "#eef1ec" },
   document: "11.222.333/0001-81",
   address: "Rua das Flores, 10, Curitiba, PR",
@@ -112,8 +112,8 @@ describe("rotas públicas da loja", { concurrency: false }, () => {
   test("a loja nova já tem tema e cores", async () => {
     const store: StoreDto = (await visit("/store")).json();
     assert.equal(store.name, "");
-    assert.equal(store.theme, StoreTheme.ESSENTIAL);
-    assert.deepEqual(store.colors, STORE_THEME_COLORS[StoreTheme.ESSENTIAL]);
+    assert.equal(store.theme, StoreTheme.SHOWCASE);
+    assert.deepEqual(store.colors, STORE_THEME_COLORS[StoreTheme.SHOWCASE]);
     assert.equal(store.revision, 0);
   });
 
@@ -146,7 +146,7 @@ describe("rotas públicas da loja", { concurrency: false }, () => {
     const cases: [object, RegExp][] = [
       [{ name: "  " }, /nome da loja/],
       [{ theme: "outro" }, /Tema/],
-      [{ colors: { primary: "red", background: "#ffffff" } }, /dos botões/],
+      [{ colors: { primary: "red", background: "#ffffff" } }, /da marca/],
       [{ colors: { primary: "#000000", background: "#fff" } }, /de fundo/],
       [{ document: "11.222.333/0001-80" }, /CPF ou CNPJ/],
       [{ email: "contato" }, /e-mail/],

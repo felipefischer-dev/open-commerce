@@ -8,7 +8,7 @@ import {
 import { FormSection } from "@/components/form-section";
 import { RadioCards } from "@/components/radio-cards";
 import { ColorField } from "@/components/store/color-field";
-import { StorePreview } from "@/components/store/store-preview";
+import { StorePreview } from "@/components/store/preview/store-preview";
 import { Button } from "@/components/ui/button";
 import type { StoreFormApi } from "@/hooks/use-store-form";
 import {
@@ -17,13 +17,15 @@ import {
   previewColors,
   tidyColor,
 } from "@/lib/store-form";
+import type { Store } from "@/lib/types";
 
 const DESCRIPTIONS: Record<StoreTheme, string> = {
-  [StoreTheme.ESSENTIAL]: "Direto e neutro. Serve para qualquer produto.",
-  [StoreTheme.ATELIER]:
-    "Fotos altas e um produto em destaque. Bom para peças feitas à mão.",
-  [StoreTheme.MARKET]:
-    "Letras fortes e preço em etiqueta. Bom para muita variedade.",
+  [StoreTheme.SHOWCASE]:
+    "Parede de fotos grandes. Bom para moda, casa e acessórios.",
+  [StoreTheme.WORKBENCH]:
+    "Mostra quem faz e a ficha de cada peça. Bom para feito à mão e encomenda.",
+  [StoreTheme.LABEL]:
+    "Cor forte e letra enorme. Bom para comida, cosmético e presentes.",
 };
 
 const CHOICES = Object.values(StoreTheme).map((value) => ({
@@ -32,10 +34,16 @@ const CHOICES = Object.values(StoreTheme).map((value) => ({
   description: DESCRIPTIONS[value],
 }));
 
-export function AppearanceSection({ form }: { form: StoreFormApi }) {
+export function AppearanceSection({
+  form,
+  photos,
+}: {
+  form: StoreFormApi;
+  photos: Pick<Store, "logo" | "cover">;
+}) {
   const { state, update } = form;
   const colors = previewColors(state);
-  const suggestion = suggestPrimary(colors);
+  const suggestion = suggestPrimary(state.theme, colors);
 
   function setColor(name: keyof StoreColors, color: string): void {
     update((current) => ({
@@ -73,7 +81,7 @@ export function AppearanceSection({ form }: { form: StoreFormApi }) {
         onChange={(theme) => update((current) => changeTheme(current, theme))}
       />
       <div className="grid items-start gap-5 sm:grid-cols-2">
-        <ColorField label="Cor dos botões" {...colorProps("primary")} />
+        <ColorField label="Cor da marca" {...colorProps("primary")} />
         <ColorField label="Cor de fundo" {...colorProps("background")} />
       </div>
       {suggestion ? (
@@ -82,7 +90,7 @@ export function AppearanceSection({ form }: { form: StoreFormApi }) {
           className="rounded-md border border-input bg-card p-4 text-sm"
         >
           <p>
-            A cor dos botões quase some neste fundo, então eles ganham um
+            A cor da marca quase some neste fundo, então os botões ganham um
             contorno. Este tom da mesma cor se destaca sozinho:
           </p>
           <Button
@@ -110,9 +118,9 @@ export function AppearanceSection({ form }: { form: StoreFormApi }) {
           Voltar às cores do tema
         </Button>
       ) : null}
-      <div className="max-w-md">
+      <div>
         <p className="mb-2 text-sm font-medium">Prévia</p>
-        <StorePreview name={state.name} theme={state.theme} colors={colors} />
+        <StorePreview state={state} photos={photos} colors={colors} />
       </div>
       <p className="text-sm text-muted-foreground">
         A cor dos textos é calculada a partir do fundo, para a loja continuar

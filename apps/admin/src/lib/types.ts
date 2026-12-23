@@ -1,4 +1,5 @@
 import type {
+  PhotoSize,
   ProductAvailability,
   ProductStatus,
   StoreColors,
@@ -87,6 +88,8 @@ export interface ProductSummary {
   totalStock: number | null;
   activeVariantCount: number;
   thumbUrl: string | null;
+  /** Tamanho da foto original da capa. */
+  coverSize: PhotoSize | null;
   updatedAt: string;
 }
 

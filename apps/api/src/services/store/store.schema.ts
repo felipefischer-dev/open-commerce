@@ -51,7 +51,7 @@ export const saveStoreSchema = z.object(
     theme: z.enum(StoreTheme, "Tema inválido"),
     colors: z.object(
       {
-        primary: color("a cor dos botões"),
+        primary: color("a cor da marca"),
         background: color("a cor de fundo"),
       },
       "Informe as cores da loja",

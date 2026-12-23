@@ -12,7 +12,7 @@ export function makePhoto(id: string): StoreImage {
 }
 
 export function makeStore(changes: Partial<Store> = {}): Store {
-  const theme = StoreTheme.ESSENTIAL;
+  const theme = StoreTheme.SHOWCASE;
   return {
     name: "Oficina da Lia",
     theme,
