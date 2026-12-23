@@ -429,7 +429,7 @@ for (const theme of Object.values(StoreTheme)) {
         terms(render(store, ProductPage, bareProduct(), enabled)).slice(0, 2);
       assert.deepEqual(rows(bare, true), [
         "PagamentoPix ou cartão, pelo Mercado Pago",
-        "FreteCalculado pelo CEP, antes de pagar",
+        "FreteVeja as opções pelo CEP, antes de pagar",
       ]);
       assert.deepEqual(rows(full, true), [
         "PagamentoPix ou cartão",
@@ -438,7 +438,10 @@ for (const theme of Object.values(StoreTheme)) {
       const facts = (enabled: boolean) =>
         words(render(bare, Home, home(3), enabled));
       assert.match(facts(true), /Pagamento Pix ou cartão, pelo Mercado Pago/);
-      assert.match(facts(true), /Frete Calculado pelo CEP, antes de pagar/);
+      assert.match(
+        facts(true),
+        /Frete Veja as opções pelo CEP, antes de pagar/,
+      );
       assert.doesNotMatch(facts(false), /Pagamento|Frete/);
     });
 
@@ -451,11 +454,20 @@ for (const theme of Object.values(StoreTheme)) {
       assert.match(html, /<noscript>.*precisa do JavaScript.*WhatsApp/s);
     });
 
-    const line = (item: QuotedItem) =>
+    const line = (
+      item: QuotedItem,
+      known: QuotedItem | undefined = item,
+      outdated = false,
+    ) =>
       words(
         main(
           render(full, () => (
-            <CartLine item={item} known={item} onRemove={() => {}} />
+            <CartLine
+              item={item}
+              known={known}
+              outdated={outdated}
+              onRemove={() => {}}
+            />
           )),
         ),
       );
@@ -484,15 +496,166 @@ for (const theme of Object.values(StoreTheme)) {
       assert.doesNotMatch(gone, /R\$/);
     });
 
-    const summary = (items: QuotedItem[], state: Partial<QuoteResult>) =>
+    test("depois de uma falha, o item não mostra o total de outra quantidade", () => {
+      const old = quoted("1");
+      const failed = line({ ...old, quantity: 2 }, old, true);
+      assert.match(failed, /R\$ 59,90 cada/);
+      assert.doesNotMatch(failed, /Total do item/);
+      const html = (outdated: boolean) =>
+        words(
+          render(full, () => (
+            <CartLine
+              item={old}
+              known={undefined}
+              outdated={outdated}
+              onRemove={() => {}}
+            />
+          )),
+        );
+      assert.match(html(false), /Conferindo o item…/);
+      assert.doesNotMatch(html(true), /Conferindo/);
+    });
+
+    const summary = (
+      items: QuotedItem[],
+      state: Partial<QuoteResult>,
+      { store = full, checkoutEnabled = true } = {},
+    ) =>
       main(
         render(
-          full,
+          store,
           () => <CartSummary cart={items} result={result(state)} />,
           null,
-          true,
+          checkoutEnabled,
         ),
       );
+
+    const pickup = deliveryOption({
+      id: "pickup",
+      method: DeliveryMethod.PICKUP,
+      name: "Retirada na loja",
+      priceCents: 0,
+      days: 0,
+    });
+    const few = quoted("2", {
+      quantity: 8,
+      status: CartItemStatus.NOT_ENOUGH,
+      maxQuantity: 3,
+    });
+
+    test("sem item para calcular, o resumo não diz que a loja não entrega", () => {
+      for (const deliveryOptions of [[], [pickup]]) {
+        const quote = quoteOf([few], { subtotalCents: 0, deliveryOptions });
+        const state = { destination: CURITIBA, quote };
+        const text = words(summary([few], state));
+        assert.match(text, /Entrega Calculada pelo CEP/);
+        assert.match(text, /não dá para calcular a entrega/);
+        // Depois de "Usar 3", até a resposta chegar.
+        const adjusted = { ...few, quantity: 3 };
+        const loading = words(summary([adjusted], { ...state, loading: true }));
+        assert.match(loading, /Calculando….*Entrega Calculada pelo CEP/);
+        for (const each of [text, loading]) {
+          assert.doesNotMatch(
+            each,
+            /Sem entrega|Só retirada|Nenhuma entrega|Subtotal|R\$|Retirada/,
+          );
+        }
+      }
+    });
+
+    test("enquanto calcula, não diz que nenhuma entrega atende", () => {
+      const item = quoted("1");
+      const quote = quoteOf([item]);
+      const state = { destination: CURITIBA, quote, loading: true };
+      assert.doesNotMatch(words(summary([item], state)), /Nenhuma entrega/);
+    });
+
+    test("os valores dizem quando deixam um item de fora", () => {
+      const item = quoted("1");
+      const text = (...others: QuotedItem[]) => {
+        const all = [item, ...others];
+        return words(summary(all, { quote: quoteOf(all) }));
+      };
+      assert.doesNotMatch(text(), /Valores sem/);
+      assert.match(text(few), /\(1 item\).*Valores sem o item com problema\./);
+      const gone = quoted("3", { status: CartItemStatus.UNAVAILABLE });
+      assert.match(text(few, gone), /Valores sem os 2 itens com problema\./);
+    });
+
+    test("depois de uma falha, os valores de outro carrinho somem", () => {
+      const old = quoted("1");
+      const quote = quoteOf([old], { deliveryOptions: [deliveryOption()] });
+      const state = { destination: CURITIBA, quote };
+      const carts = [
+        [{ ...old, quantity: 2 }],
+        [old, quoted("2")],
+        [quoted("2")],
+      ];
+      for (const cart of carts) {
+        const failed = words(summary(cart, { ...state, error: "Caiu." }));
+        assert.match(
+          failed,
+          /Não deu para atualizar os valores\. Tentar de novo/,
+        );
+        assert.doesNotMatch(failed, /Subtotal|R\$|podem ter mudado/);
+        const loading = words(summary(cart, { ...state, loading: true }));
+        assert.match(loading, /Subtotal \(1 item\) R\$ 59,90/);
+      }
+      const same = words(summary([old], { ...state, error: "Caiu." }));
+      assert.match(same, /Subtotal \(1 item\).*podem ter mudado/);
+      // O CEP guardado agora é outro (aqui, nenhum): o frete não é dele.
+      assert.match(same, /Entrega Calculada pelo CEP/);
+      const off = { ...state, quote: { ...quote, enabled: false } };
+      assert.doesNotMatch(
+        words(summary([{ ...old, quantity: 2 }], { ...off, error: "Caiu." })),
+        /Subtotal/,
+      );
+    });
+
+    test("item já ajustado não bloqueia, com ou sem a nova conferência", () => {
+      const quote = quoteOf([few]);
+      for (const state of [{ error: "Caiu." }, { loading: true }]) {
+        const at = (quantity: number) =>
+          words(summary([{ ...few, quantity }], { quote, ...state }));
+        assert.doesNotMatch(at(3), /item com problema/);
+        assert.match(at(4), /item com problema/);
+      }
+    });
+
+    test("só com entrega combinada, não promete o total antes de pagar", () => {
+      const item = quoted("1");
+      const arranged = deliveryOption({
+        id: "courier_arranged",
+        method: DeliveryMethod.COURIER_ARRANGED,
+        name: "Entrega combinada pelo WhatsApp",
+        priceCents: null,
+        days: null,
+      });
+      const text = (deliveryOptions: (typeof arranged)[]) =>
+        words(
+          summary([item], {
+            destination: CURITIBA,
+            quote: quoteOf([item], { deliveryOptions }),
+          }),
+        );
+      assert.match(text([arranged]), /combinada e paga à parte/);
+      assert.doesNotMatch(text([arranged]), /vê o total antes de pagar/);
+      for (const options of [[], [arranged, pickup]]) {
+        assert.match(text(options), /Você escolhe a entrega antes de pagar\./);
+        assert.doesNotMatch(text(options), /vê o total/);
+      }
+    });
+
+    test("no carrinho, pagamento e frete seguem o orçamento, e não a raiz", () => {
+      const item = quoted("1");
+      const html = summary(
+        [item],
+        { quote: quoteOf([item]) },
+        { store: bare, checkoutEnabled: false },
+      );
+      assert.match(words(html), /Pagamento Pix ou cartão, pelo Mercado Pago/);
+      assert.doesNotMatch(words(html), /Combinados com a loja/);
+    });
 
     test("o resumo mostra a entrega, e nunca um total fechado", () => {
       const item = quoted("1");
@@ -504,16 +667,7 @@ for (const theme of Object.values(StoreTheme)) {
         summary([item], {
           destination: CURITIBA,
           quote: quoteOf([item], {
-            deliveryOptions: [
-              deliveryOption({
-                id: "pickup",
-                method: DeliveryMethod.PICKUP,
-                name: "Retirada na loja",
-                priceCents: 0,
-                days: 0,
-              }),
-              deliveryOption(),
-            ],
+            deliveryOptions: [pickup, deliveryOption()],
           }),
         }),
       );
@@ -522,7 +676,10 @@ for (const theme of Object.values(StoreTheme)) {
         after,
         /Retirada na loja Grátis Pronto para retirar em até 3/,
       );
-      assert.match(after, /R\$ 27,48 Chega em até 10 dias depois do pagamento/);
+      assert.match(
+        after,
+        /R\$ 27,48 Envio em até 3 dias depois do pagamento\. Chega em até 7 dias úteis depois do envio/,
+      );
       assert.match(after, /Subtotal \(1 item\) R\$ 59,90 Entrega R\$ 27,48/);
       assert.doesNotMatch(after, /\bTotal\b/);
     });

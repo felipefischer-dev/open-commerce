@@ -1,4 +1,4 @@
-import { CartItemStatus, DeliveryMethod } from "@open-commerce/shared";
+import { DeliveryMethod } from "@open-commerce/shared";
 import { type SubmitEvent, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useNavigate } from "react-router";
@@ -41,6 +41,7 @@ import { contactAction } from "@/lib/contact";
 import { nextAttempt } from "@/lib/order-attempt";
 import { MAX_LENGTHS } from "@/lib/order-input";
 import { isPaymentUrl } from "@/lib/payment-url";
+import { isCalculated, sameDestination } from "@/lib/quote-checks";
 import { isUncertain, sendUntilCreated } from "@/lib/send-order";
 import { ShopperError, UNCERTAIN_ORDER } from "@/lib/shopper-error";
 import { useStore } from "@/lib/store";
@@ -121,9 +122,6 @@ export function Checkout({
 
   const option = currentOption(form.option, quote);
   const blocked = hasProblem(quote);
-  const sellable = quote.items.some(
-    ({ status }) => status === CartItemStatus.OK,
-  );
 
   function bind(field: TextField) {
     return {
@@ -215,8 +213,7 @@ export function Checkout({
     if (result.error) result.retry();
     const moved =
       option.method !== DeliveryMethod.PICKUP &&
-      JSON.stringify(settled.destination) !==
-        JSON.stringify(result.destination);
+      !sameDestination(settled.destination, result.destination);
     if (loading || result.error || lookup.searching || moved) {
       setFailure(
         "Os valores ainda estão sendo conferidos. Veja o total e tente de novo.",
@@ -280,7 +277,7 @@ export function Checkout({
             </Field>
           </section>
 
-          {sellable ? (
+          {isCalculated(quote) ? (
             <CheckoutDelivery
               form={form}
               errors={errors}

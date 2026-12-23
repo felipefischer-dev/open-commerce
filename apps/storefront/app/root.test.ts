@@ -61,6 +61,43 @@ function stubStore(respondQuote: () => Response | Promise<Response>) {
   );
 }
 
+const FAILURES: Record<string, () => Response | Promise<Response>> = {
+  "erro da API": () => Response.json({ message: "x" }, { status: 500 }),
+  "API antiga": () => Response.json({ message: "x" }, { status: 404 }),
+  "JSON inválido": () => new Response("<html>"),
+  "resposta vazia": () => Response.json(null),
+  "rede fora": () => Promise.reject(new TypeError("fetch failed")),
+};
+
+/** O que a raiz diz com o orçamento falhando. */
+async function loadFailing(respond: () => Response | Promise<Response>) {
+  const log = mock.method(console, "error", () => {});
+  stubStore(respond);
+  const { store, checkoutEnabled } = await load();
+  assert.equal(store.name, "Loja da Lia");
+  assert.equal(log.mock.callCount(), 1);
+  mock.restoreAll();
+  return checkoutEnabled;
+}
+
+// Antes de qualquer resposta boa: o processo guarda a última.
+for (const [reason, respond] of Object.entries(FAILURES)) {
+  test(`orçamento com falha (${reason}): a página abre, sem carrinho`, async () => {
+    assert.equal(await loadFailing(respond), false);
+  });
+}
+
+test("uma falha mantém a última resposta conhecida", async () => {
+  for (const enabled of [true, false]) {
+    stubStore(() => Response.json({ enabled }));
+    await load();
+    mock.restoreAll();
+    for (const respond of Object.values(FAILURES)) {
+      assert.equal(await loadFailing(respond), enabled);
+    }
+  }
+});
+
 test("a raiz diz se a loja fecha pedidos", async () => {
   for (const enabled of [true, false]) {
     const urls = stubStore(() => Response.json({ enabled }));
@@ -82,22 +119,3 @@ test("as duas leituras saem juntas", async () => {
   resolve(Response.json(fullStore()));
   assert.equal((await pending).checkoutEnabled, true);
 });
-
-const FAILURES: Record<string, () => Response | Promise<Response>> = {
-  "erro da API": () => Response.json({ message: "x" }, { status: 500 }),
-  "API antiga": () => Response.json({ message: "x" }, { status: 404 }),
-  "JSON inválido": () => new Response("<html>"),
-  "resposta vazia": () => Response.json(null),
-  "rede fora": () => Promise.reject(new TypeError("fetch failed")),
-};
-
-for (const [reason, respond] of Object.entries(FAILURES)) {
-  test(`orçamento com falha (${reason}): a página abre, sem carrinho`, async () => {
-    const log = mock.method(console, "error", () => {});
-    stubStore(respond);
-    const { store, checkoutEnabled } = await load();
-    assert.equal(checkoutEnabled, false);
-    assert.equal(store.name, "Loja da Lia");
-    assert.equal(log.mock.callCount(), 1);
-  });
-}

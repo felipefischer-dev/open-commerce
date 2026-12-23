@@ -25,7 +25,10 @@ export function deliveryPrice({
   return priceCents === 0 ? "Grátis" : formatCents(priceCents);
 }
 
-/** Produção e entrega em um prazo só, contado do pagamento. */
+/**
+ * Produção e entrega em um prazo só, contado do pagamento. Na transportadora são
+ * dois: o dela conta só dias úteis, a partir do envio.
+ */
 export function deliveryDeadline(
   option: Pick<DeliveryOption, "method" | "days">,
   productionDays: number,
@@ -35,12 +38,28 @@ export function deliveryDeadline(
       ? "Prazo a combinar com a loja."
       : `Fica pronto em até ${days(productionDays)} depois do pagamento. A entrega é combinada com a loja.`;
   }
+  if (option.method === DeliveryMethod.CARRIER) {
+    const arrival =
+      option.days === 0
+        ? "Chega no dia do envio."
+        : `Chega em até ${option.days} ${option.days === 1 ? "dia útil" : "dias úteis"} depois do envio.`;
+    return productionDays === 0
+      ? arrival
+      : `Envio em até ${days(productionDays)} depois do pagamento. ${arrival}`;
+  }
   const verb =
     option.method === DeliveryMethod.PICKUP ? "Pronto para retirar" : "Chega";
   const total = productionDays + option.days;
   return total === 0
     ? `${verb} no dia do pagamento.`
     : `${verb} em até ${days(total)} depois do pagamento.`;
+}
+
+/** Toda entrega possível é paga à parte, direto para a loja. */
+export function isAllArranged(options: readonly DeliveryOption[]): boolean {
+  return (
+    options.length > 0 && options.every(({ priceCents }) => priceCents === null)
+  );
 }
 
 /** A linha "Entrega" do resumo. A escolha é feita ao finalizar. */

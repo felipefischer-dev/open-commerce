@@ -63,15 +63,22 @@ export async function quote(
   return read(apiPost("/checkout/quote", input, { headers, timeoutMs }));
 }
 
-/** A loja fecha pedidos pelo site? Uma falha nunca derruba a página. */
+/** A última resposta que este processo recebeu. */
+let lastEnabled = false;
+
+/**
+ * A loja fecha pedidos pelo site? Uma falha nunca derruba a página, nem some com
+ * o carrinho de uma loja que estava vendendo.
+ */
 export async function isEnabled(request: Request): Promise<boolean> {
   try {
     const empty = { items: [], destination: null };
-    return (await quote(request, empty, ENABLED_TIMEOUT_MS)).enabled === true;
+    const { enabled } = await quote(request, empty, ENABLED_TIMEOUT_MS);
+    lastEnabled = enabled === true;
   } catch (error) {
     console.error("Não deu para saber se a loja fecha pedidos.", error);
-    return false;
   }
+  return lastEnabled;
 }
 
 export async function findAddress(

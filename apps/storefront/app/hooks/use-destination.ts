@@ -1,3 +1,4 @@
+import { normalizePostalCode } from "@open-commerce/shared";
 import { useSyncExternalStore } from "react";
 import { createBrowserStore } from "@/lib/browser-store";
 import { parseDestination } from "@/lib/quote-input";
@@ -24,3 +25,14 @@ export function useDestination(): Destination | null {
 }
 
 export const setDestination = store.write;
+
+/**
+ * O CEP cuja cidade a pessoa digitou, ou vazio. Pode ter erro de digitação:
+ * pedir o mesmo CEP de novo busca outra vez.
+ */
+export const typedCityCode = createBrowserStore<string>({
+  storage: () => window.sessionStorage,
+  key: "cidade-digitada:v1",
+  parse: normalizePostalCode,
+  empty: "",
+});
