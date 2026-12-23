@@ -32,6 +32,7 @@ export type EmailOrder = Pick<
 interface Links {
   /** Acompanhamento de quem comprou. */
   order: string;
+  /** O pedido no painel. */
   admin: string;
 }
 
@@ -115,7 +116,7 @@ function toMessage(
           `Cliente: ${toSingleLine(order.customer.name)}`,
           ...(order.note === "" ? [] : [`Observação: ${order.note}`]),
         ],
-        link: { label: "Abrir o painel", url: links.admin },
+        link: { label: "Abrir o pedido", url: links.admin },
       };
     case OrderEmailKind.READY:
       return {

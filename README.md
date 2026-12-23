@@ -2,6 +2,8 @@
 
 Loja virtual de código aberto para o Brasil, que você instala no seu próprio servidor.
 
+Para colocar a sua loja no ar, siga o [guia de instalação](docs/instalacao.md).
+
 > **Em desenvolvimento.** O painel cadastra os produtos, e a loja mostra o catálogo com o tema
 > e as cores que você escolher. Ainda não há carrinho nem pagamento: o botão do produto leva
 > ao WhatsApp ou ao e-mail da loja.
@@ -48,7 +50,8 @@ docker compose exec api node dist/seed.js
 ```
 
 A loja abre em http://localhost:8097 e o painel em http://localhost:8098. Para publicar em
-uma VPS, veja [deploy/README.md](deploy/README.md).
+uma VPS, siga o [guia de instalação](docs/instalacao.md) ou, para o deploy pelo GitHub, veja
+[deploy/README.md](deploy/README.md).
 
 ## Aparência e dados da loja
 

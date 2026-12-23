@@ -89,7 +89,7 @@ async function trySend({ order, email }: Claim): Promise<boolean> {
       to,
       ...renderOrderEmail(email.kind, order, {
         order: `${mailConfig.storeUrl}/pedido/${order.token}`,
-        admin: env.ADMIN_ORIGIN,
+        admin: new URL(`/pedidos/${order._id}`, env.ADMIN_ORIGIN).href,
       }),
     });
     return true;

@@ -1,7 +1,10 @@
 import {
   DELIVERY_MAX_TIERS,
   formatCents,
+  formatPostalCode,
+  isValidPostalCode,
   isValidState,
+  normalizePostalCode,
   STORE_ADDRESS_MAX_LENGTH,
 } from "@open-commerce/shared";
 import { parseInteger, parsePrice } from "@/lib/numbers";
@@ -43,7 +46,7 @@ export interface DeliveryFormState {
   };
   courier: { enabled: boolean; tiers: TierState[] };
   courierArranged: DeliverySettings["courierArranged"];
-  /** Fora desta tela: volta para a API como veio. */
+  /** O CEP como foi digitado, com ou sem traço. */
   carrier: DeliverySettings["carrier"];
 }
 
@@ -56,6 +59,7 @@ export const FIELD = {
   pickupDays: "pickup.days",
   tiers: "courier.tiers",
   arrangedInstructions: "courierArranged.instructions",
+  carrierPostalCode: "carrier.originPostalCode",
   tierName: (key: string) => `tier.${key}.name`,
   tierDescription: (key: string) => `tier.${key}.description`,
   tierPrice: (key: string) => `tier.${key}.price`,
@@ -68,6 +72,7 @@ export function fromSettings({
   revision: _,
   pickup,
   courier,
+  carrier,
   ...rest
 }: DeliverySettings): DeliveryFormState {
   return {
@@ -84,7 +89,17 @@ export function fromSettings({
         days: String(tier.days),
       })),
     },
+    carrier: {
+      enabled: carrier.enabled,
+      originPostalCode: tidyPostalCode(carrier.originPostalCode),
+    },
   };
+}
+
+/** "80000-000" quando os números estão completos; senão, fica como está. */
+export function tidyPostalCode(text: string): string {
+  const digits = normalizePostalCode(text);
+  return isValidPostalCode(digits) ? formatPostalCode(digits) : text.trim();
 }
 
 /** A última versão das entregas que a tela recebeu. */
@@ -177,16 +192,25 @@ export function needsPlace({
   return courier.enabled || courierArranged.enabled;
 }
 
+type DeliverySwitches = Record<
+  "pickup" | "courier" | "courierArranged" | "carrier",
+  { enabled: boolean }
+>;
+
 /**
  * Nenhuma forma de entrega para oferecer: ninguém consegue fechar um pedido.
- * A combinada não aparece para quem compra se a loja está sem WhatsApp.
+ * A combinada não aparece para quem compra se a loja está sem WhatsApp, nem a
+ * transportadora sem o Melhor Envio. `freight` é `undefined` sem saber se ele
+ * está configurado, e aí a transportadora conta.
  */
 export function hasNoDelivery(
-  { pickup, courier, courierArranged, carrier }: DeliveryFormState,
+  { pickup, courier, courierArranged, carrier }: DeliverySwitches,
   missingWhatsapp: boolean,
+  freight: boolean | undefined,
 ): boolean {
   const arranged = courierArranged.enabled && !missingWhatsapp;
-  return !pickup.enabled && !courier.enabled && !arranged && !carrier.enabled;
+  const carried = carrier.enabled && freight !== false;
+  return !pickup.enabled && !courier.enabled && !arranged && !carried;
 }
 
 function parseDays(text: string): number | null {
@@ -208,7 +232,7 @@ export function validateDelivery(
   state: DeliveryFormState,
 ): ReadonlyMap<string, string> {
   const errors = new Map<string, string>();
-  const { pickup, courier, courierArranged } = state;
+  const { pickup, courier, courierArranged, carrier } = state;
   const daysMessage = `Informe de 0 a ${MAX_DAYS} dias`;
 
   function checkLength(field: string, text: string, max: number): void {
@@ -267,6 +291,16 @@ export function validateDelivery(
     courierArranged.instructions,
     INSTRUCTIONS_MAX_LENGTH,
   );
+
+  if (carrier.originPostalCode.trim() === "") {
+    if (carrier.enabled) {
+      errors.set(FIELD.carrierPostalCode, "Informe o CEP de origem");
+    }
+  } else if (
+    !isValidPostalCode(normalizePostalCode(carrier.originPostalCode))
+  ) {
+    errors.set(FIELD.carrierPostalCode, "Informe os 8 números do CEP");
+  }
   return errors;
 }
 
@@ -298,7 +332,10 @@ export function toPayload(
       enabled: courierArranged.enabled,
       instructions: courierArranged.instructions.trim(),
     },
-    carrier,
+    carrier: {
+      enabled: carrier.enabled,
+      originPostalCode: normalizePostalCode(carrier.originPostalCode),
+    },
     revision,
   };
 }

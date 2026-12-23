@@ -1,14 +1,12 @@
 import { Link } from "react-router";
+import { SetupChecklist } from "@/components/setup-checklist";
 import { Button } from "@/components/ui/button";
 
 export function HomePage() {
   return (
     <section className="max-w-prose">
       <h1 className="text-2xl font-semibold">Sua loja está instalada</h1>
-      <p className="mt-3 text-muted-foreground">
-        Cadastre os produtos e escolha a aparência da loja: nome, tema, cores e
-        contato.
-      </p>
+      <SetupChecklist />
       <div className="mt-6 flex flex-wrap gap-3">
         <Button asChild className="h-11">
           <Link to="/produtos">Ir para Produtos</Link>
