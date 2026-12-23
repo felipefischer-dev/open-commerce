@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { toOneLine } from "./text.js";
 
 /** ObjectId do Mongo, em minúsculas como o banco devolve. */
 export const objectId = z
@@ -13,4 +14,9 @@ export function text(label: string, min: number, max: number) {
     .trim()
     .min(min, required)
     .max(max, `Use até ${max} caracteres em: ${label}`);
+}
+
+/** Quebras e espaços repetidos viram um espaço só. */
+export function lineOfText(label: string, min: number, max: number) {
+  return text(label, min, max).overwrite(toOneLine);
 }

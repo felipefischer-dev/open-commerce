@@ -1,11 +1,12 @@
 import { mock } from "node:test";
 
 /** Troca a API por uma resposta fixa. Devolve os endereços pedidos. */
-export function stubApi(respond: () => Response): string[] {
+export function stubApi(respond: (url: string) => Response): string[] {
   const urls: string[] = [];
   mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
-    urls.push(input instanceof Request ? input.url : String(input));
-    return respond();
+    const url = input instanceof Request ? input.url : String(input);
+    urls.push(url);
+    return respond(url);
   });
   return urls;
 }

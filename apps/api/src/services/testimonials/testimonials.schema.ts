@@ -5,13 +5,13 @@ import {
   TestimonialSource,
 } from "@open-commerce/shared";
 import { z } from "zod";
-import { objectId, text } from "../../utils/schema.js";
+import { lineOfText, objectId, text } from "../../utils/schema.js";
 
 const ratingMessage = `Informe a nota de 1 a ${TESTIMONIAL_MAX_RATING}, ou deixe sem nota`;
 
 export const saveTestimonialSchema = z.object(
   {
-    name: text("o nome do cliente", 1, TESTIMONIAL_NAME_MAX_LENGTH),
+    name: lineOfText("o nome do cliente", 1, TESTIMONIAL_NAME_MAX_LENGTH),
     text: text("o texto do depoimento", 1, TESTIMONIAL_TEXT_MAX_LENGTH),
     /** Obrigatória mesmo sem nota: a API não supõe uma no lugar do cliente. */
     rating: z

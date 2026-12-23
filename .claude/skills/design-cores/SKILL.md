@@ -15,13 +15,17 @@ Tailwind palette class such as `bg-blue-600`. Every theme fills the same roles:
 | Role | Use |
 | --- | --- |
 | `background`, `card` | Surfaces |
+| `surface` | Quiet tinted panel |
 | `foreground`, `muted-foreground` | Text and secondary text |
 | `primary`, `primary-foreground` | The main action and nothing else |
+| `brand`, `brand-foreground` | Large areas in the owner's colour: Rótulo's opening and footer, Vitrine's story, Bancada's footer |
 | `border`, `input`, `ring` | Dividers, field outlines, focus |
 | `destructive`, `success` | Status only; never decoration |
 
-- About 90% of a screen is neutral. If `primary` appears on something that is not an action
-  or the current selection, remove it.
+- Outside the `brand` areas, about 90% of a screen is neutral. If `primary` appears on
+  something that is not an action or the current selection, remove it.
+- Large coloured areas use `brand`, never `primary`: at most two per page, plus the footer.
+- A button on a `brand` area inverts: `brand-foreground` background, `brand` text.
 - Two solid `primary` buttons side by side means the hierarchy is undecided.
 - Status is never colour alone: pair it with text or an icon.
 
@@ -40,7 +44,8 @@ The owner chooses a few source colours. The system derives the rest, so no choic
 the store unreadable:
 
 1. Derive hover, tints and borders in OKLCH by changing lightness and keeping the hue.
-2. Pick `primary-foreground` (light or dark) by the higher contrast ratio, automatically.
+2. Pick `primary-foreground` and `brand-foreground` (light or dark) by the higher
+   contrast ratio, automatically.
 3. If a pair fails AA, show the problem in the admin with the nearest passing shade. Never
    change the owner's colour silently, and never save a pair that makes text unreadable.
 4. `destructive` and `success` are not customizable. If the brand colour is close to one of

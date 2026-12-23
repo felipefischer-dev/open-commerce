@@ -1,36 +1,84 @@
 import assert from "node:assert/strict";
 import { afterEach, mock, test } from "node:test";
 import { isNotFound, stubApi } from "@/testing/api-stub";
-import type { Route as HomeRoute } from "./+types/home";
+import { bareStore, items } from "@/testing/fixtures";
 import type { Route as MediaRoute } from "./+types/media";
+import type { Route as ProductsRoute } from "./+types/products";
+import { loader as aboutLoader } from "./about";
 import { loader as homeLoader } from "./home";
 import { loader as mediaLoader } from "./media";
 import { loader as notFoundLoader } from "./not-found";
+import { loader as productsLoader } from "./products";
+import * as returnsRoute from "./returns";
 
 const FILE = "0f8fad5b-d9cb-469f-a165-70867728950e.webp";
 
 afterEach(() => mock.restoreAll());
 
-function home(search: string) {
-  const request = new Request(`http://loja.test/${search}`);
-  return homeLoader({ request, params: {} } as HomeRoute.LoaderArgs);
+function products(search: string) {
+  const request = new Request(`http://loja.test/produtos${search}`);
+  return productsLoader({ request, params: {} } as ProductsRoute.LoaderArgs);
+}
+
+/** Responde diferente à lista completa e à lista só com foto. */
+function stubCatalog(withPhoto: number, all: number): string[] {
+  return stubApi((url) => {
+    const count = url.includes("withPhoto=true") ? withPhoto : all;
+    return Response.json({
+      items: items(count),
+      page: 1,
+      pageCount: 1,
+      total: count,
+    });
+  });
 }
 
 function media(file: string) {
   return mediaLoader({ params: { file } } as MediaRoute.LoaderArgs);
 }
 
-test("a página inicial aceita até a última página", async () => {
+test("a página inicial mostra só produtos com foto, e conta todos", async () => {
+  stubCatalog(3, 5);
+  const { items: shown, total } = await homeLoader();
+  assert.equal(shown.length, 3);
+  assert.equal(total, 5);
+});
+
+test("sem nenhuma foto, a página inicial usa a lista normal", async () => {
+  stubCatalog(0, 2);
+  const { items: shown, total } = await homeLoader();
+  assert.equal(shown.length, 2);
+  assert.equal(total, 2);
+});
+
+test("a página inicial leva no máximo oito produtos", async () => {
+  stubCatalog(20, 20);
+  assert.equal((await homeLoader()).items.length, 8);
+});
+
+test("a lista aceita até a última página", async () => {
   const urls = stubApi(() =>
-    Response.json({ items: [], page: 2, pageCount: 2 }),
+    Response.json({ items: [], page: 2, pageCount: 2, total: 30 }),
   );
-  assert.equal((await home("?pagina=2")).page, 2);
+  assert.equal((await products("?pagina=2")).page, 2);
   assert.match(urls[0] ?? "", /\/catalog\/products\?page=2$/);
 });
 
 test("uma página além da última é 404", async () => {
-  stubApi(() => Response.json({ items: [], page: 3, pageCount: 2 }));
-  await assert.rejects(home("?pagina=3"), isNotFound);
+  stubApi(() => Response.json({ items: [], page: 3, pageCount: 2, total: 30 }));
+  await assert.rejects(products("?pagina=3"), isNotFound);
+});
+
+test("/sobre é 404 sem história", async () => {
+  stubApi(() => Response.json({ ...bareStore(), about: " " }));
+  await assert.rejects(aboutLoader(), isNotFound);
+  mock.restoreAll();
+  stubApi(() => Response.json({ ...bareStore(), about: "Desde 2016." }));
+  assert.deepEqual(await aboutLoader(), { about: "Desde 2016." });
+});
+
+test("/trocas não depende de nada para existir", () => {
+  assert.equal("loader" in returnsRoute, false);
 });
 
 test("endereço desconhecido é 404", () => {

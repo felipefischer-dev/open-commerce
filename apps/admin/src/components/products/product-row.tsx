@@ -2,6 +2,7 @@ import {
   formatCents,
   PRODUCT_AVAILABILITY_LABELS,
   ProductAvailability,
+  ProductStatus,
 } from "@open-commerce/shared";
 import { ImageIcon } from "lucide-react";
 import { Link } from "react-router";
@@ -30,6 +31,9 @@ function stockText({ totalStock }: ProductSummary): string {
 }
 
 export function ProductRow({ product }: { product: ProductSummary }) {
+  // Publicado sem foto não aparece na página inicial da loja.
+  const withoutPhoto =
+    product.status === ProductStatus.PUBLISHED && product.thumbUrl === null;
   const thumbClass = "size-16 shrink-0 rounded-md border bg-muted";
   return (
     <Link
@@ -59,7 +63,12 @@ export function ProductRow({ product }: { product: ProductSummary }) {
         <span className="line-clamp-2 font-medium wrap-anywhere">
           {product.name}
         </span>
-        <StatusBadge status={product.status} />
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <StatusBadge status={product.status} />
+          {withoutPhoto ? (
+            <span className="text-sm font-medium">Sem foto</span>
+          ) : null}
+        </span>
         <span className="text-sm tabular-nums sm:text-right">
           {priceText(product)}
         </span>

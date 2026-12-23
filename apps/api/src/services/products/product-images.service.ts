@@ -1,12 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { PRODUCT_MAX_IMAGES } from "@open-commerce/shared";
 import { Types } from "mongoose";
-import { assertStorageEnabled, discardObjects } from "../../infra/storage.js";
-import { processImage } from "../../internal/image-processing.js";
-import { uploadBoth } from "../../internal/photo-storage.js";
+import { assertStorageEnabled } from "../../infra/storage.js";
+import { discardPhoto, storePhoto } from "../../internal/photo-storage.js";
 import { ProductModel } from "../../models/product.model.js";
 import { httpError } from "../../utils/errors.js";
-import { mediaKeys } from "../../utils/media.js";
 import type { ArrangeImagesInput } from "./products.schema.js";
 import {
   type ProductDto,
@@ -34,12 +31,9 @@ export async function add(
   assertStorageEnabled();
   if (product.images.length >= PRODUCT_MAX_IMAGES) throw tooManyImages();
 
-  const image = await processImage(await readPhoto());
-  const fileId = randomUUID();
-  const keys = mediaKeys(fileId);
+  const photo = await storePhoto(await readPhoto());
 
   try {
-    await uploadBoth(keys, image);
     const updated = await ProductModel.findOneAndUpdate(
       // Sem a última posição ocupada, ainda cabe uma foto.
       {
@@ -50,9 +44,7 @@ export async function add(
         $push: {
           images: {
             _id: new Types.ObjectId(),
-            fileId,
-            width: image.width,
-            height: image.height,
+            ...photo,
             alt: product.name,
           },
         },
@@ -64,7 +56,7 @@ export async function add(
       ? tooManyImages()
       : productNotFound();
   } catch (error) {
-    await discardObjects(Object.values(keys));
+    await discardPhoto(photo.fileId);
     throw error;
   }
 }
@@ -136,7 +128,7 @@ export async function remove(
     ).lean());
   if (!updated) throw httpError(404, "Foto não encontrada");
 
-  await discardObjects(Object.values(mediaKeys(image.fileId)));
+  await discardPhoto(image.fileId);
   return toProduct(updated);
 }
 
