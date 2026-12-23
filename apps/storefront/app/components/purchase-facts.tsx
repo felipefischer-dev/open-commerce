@@ -1,7 +1,7 @@
 import { StoreTheme } from "@open-commerce/shared";
 import { Link } from "react-router";
-import { purchaseFacts } from "@/lib/purchase";
-import { useStore } from "@/lib/store";
+import { purchaseFacts, purchaseTerms } from "@/lib/purchase";
+import { useCheckoutEnabled, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const LIST: Record<StoreTheme, string> = {
@@ -31,9 +31,10 @@ const TITLE: Record<StoreTheme, string> = {
 export function PurchaseFacts() {
   const store = useStore();
   const { theme } = store;
+  const facts = purchaseFacts(purchaseTerms(store, useCheckoutEnabled()));
   return (
     <ul className={cn("grid", LIST[theme])}>
-      {purchaseFacts(store).map(({ title, text, to }) => (
+      {facts.map(({ title, text, to }) => (
         <li key={title} className={ITEM[theme]}>
           <p className={TITLE[theme]}>
             {to ? (

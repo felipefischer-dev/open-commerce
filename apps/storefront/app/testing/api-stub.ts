@@ -3,6 +3,7 @@ import { mock } from "node:test";
 type Respond = (
   url: string,
   signal: AbortSignal | null | undefined,
+  init: RequestInit | undefined,
 ) => Response | Promise<Response>;
 
 /** Troca a API por uma resposta fixa. Devolve os endereços pedidos. */
@@ -14,7 +15,7 @@ export function stubApi(respond: Respond): string[] {
     async (input: string | URL | Request, init?: RequestInit) => {
       const url = input instanceof Request ? input.url : String(input);
       urls.push(url);
-      return respond(url, init?.signal);
+      return respond(url, init?.signal, init);
     },
   );
   return urls;

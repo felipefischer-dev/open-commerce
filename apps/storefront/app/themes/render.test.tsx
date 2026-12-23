@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  CartItemStatus,
+  DeliveryMethod,
   STORE_THEME_LABELS,
   StoreTheme,
   TestimonialSource,
@@ -8,13 +10,17 @@ import {
 import type { ComponentType } from "react";
 import { renderToString } from "react-dom/server";
 import { createRoutesStub } from "react-router";
+import { CartLine } from "@/components/cart-line";
+import { CartSummary } from "@/components/cart-summary";
 import { ProductGrid, rowMax } from "@/components/product-grid";
 import { StoreFooter } from "@/components/store-footer";
 import { StoreHeader } from "@/components/store-header";
+import type { QuoteResult } from "@/hooks/use-quote";
 import type { HomeData } from "@/lib/home";
-import type { CatalogImage, Store, Testimonial } from "@/lib/types";
+import type { CatalogImage, QuotedItem, Store, Testimonial } from "@/lib/types";
 import routes from "@/routes";
 import About from "@/routes/about";
+import CartPage from "@/routes/cart";
 import Home from "@/routes/home";
 import ProductPage from "@/routes/product";
 import Products from "@/routes/products";
@@ -22,10 +28,13 @@ import Returns from "@/routes/returns";
 import {
   bareProduct,
   bareStore,
+  deliveryOption,
   fullStore,
   image,
   item,
   items,
+  quoted,
+  quoteOf,
   testimonial,
   testimonials,
 } from "@/testing/fixtures";
@@ -36,13 +45,15 @@ function render(
   // Cada rota tem o seu tipo de propriedades; aqui só importa o dado do loader.
   Page: ComponentType<never>,
   loaderData: unknown = null,
+  checkoutEnabled = false,
 ): string {
+  const root = { store, checkoutEnabled };
   const Content = Page as unknown as ComponentType<{ loaderData: unknown }>;
   const Stub = createRoutesStub([
     {
       id: "root",
       path: "/",
-      loader: () => store,
+      loader: () => root,
       Component: () => (
         <>
           <StoreHeader />
@@ -52,9 +63,7 @@ function render(
       ),
     },
   ]);
-  return renderToString(
-    <Stub hydrationData={{ loaderData: { root: store } }} />,
-  );
+  return renderToString(<Stub hydrationData={{ loaderData: { root } }} />);
 }
 
 function home(count: number, received: Testimonial[] = []): HomeData {
@@ -86,6 +95,28 @@ function checkPage(html: string): void {
   );
   assert.doesNotMatch(html, /Sem foto|undefined|\[object/);
 }
+
+/** O texto da página, sem marcas e com espaço comum. */
+function words(html: string): string {
+  return html
+    .replaceAll("<!-- -->", "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|\s+/g, " ")
+    .trim();
+}
+
+function result(changes: Partial<QuoteResult> = {}): QuoteResult {
+  return {
+    quote: null,
+    destination: null,
+    loading: false,
+    error: null,
+    retry: () => {},
+    ...changes,
+  };
+}
+
+const CURITIBA = { postalCode: "80010000", city: "Curitiba", state: "PR" };
 
 /** O que só a página inicial de cada tema tem. */
 const STRUCTURE: Record<StoreTheme, (html: string) => boolean> = {
@@ -334,6 +365,191 @@ for (const theme of Object.values(StoreTheme)) {
       checkPage(returns);
       assert.match(returns, /desistir em até 7 dias/);
       assert.doesNotMatch(returns, /Política da loja|avise a loja/);
+    });
+
+    test("com a venda pelo site, o carrinho está no cabeçalho e no produto", () => {
+      const html = render(full, ProductPage, bareProduct(), true);
+      checkPage(html);
+      const [header = ""] = html.split("</header>");
+      assert.match(header, /href="\/carrinho"/);
+      // Fora do menu, que no celular começa fechado.
+      assert.ok(header.indexOf('"/carrinho"') < header.indexOf("<details"));
+      const text = words(main(html));
+      assert.match(text, /CEP de entrega.*Adicionar ao carrinho/);
+      assert.match(text, /Tirar dúvida pelo WhatsApp/);
+      assert.doesNotMatch(text, /Pedir/);
+      assert.match(html, /<noscript>.*ative o JavaScript/s);
+    });
+
+    test("sem a venda pelo site, não há carrinho em lugar nenhum", () => {
+      for (const [Page, data] of [
+        [ProductPage, bareProduct()],
+        [Home, home(3)],
+      ] as const) {
+        const html = render(full, Page as ComponentType<never>, data);
+        assert.doesNotMatch(html, /carrinho|CEP|Mercado Pago/i);
+      }
+      const page = words(render(full, ProductPage, bareProduct()));
+      assert.match(page, /Pedir pelo WhatsApp/);
+    });
+
+    test("produto esgotado continua com a pergunta para a loja", () => {
+      const product = bareProduct();
+      const variants = product.variants.map((variant) => ({
+        ...variant,
+        available: false,
+      }));
+      const text = words(
+        main(render(full, ProductPage, { ...product, variants }, true)),
+      );
+      assert.match(text, /Perguntar quando volta pelo WhatsApp/);
+      assert.doesNotMatch(text, /Adicionar ao carrinho|Calcular entrega/);
+    });
+
+    test("pagamento e frete do site só com ele ligado, e o texto da loja vence", () => {
+      const rows = (store: Store, enabled: boolean) =>
+        terms(render(store, ProductPage, bareProduct(), enabled)).slice(0, 2);
+      assert.deepEqual(rows(bare, true), [
+        "PagamentoPix ou cartão, pelo Mercado Pago",
+        "FreteCalculado pelo CEP, antes de pagar",
+      ]);
+      assert.deepEqual(rows(full, true), [
+        "PagamentoPix ou cartão",
+        "FreteCorreios",
+      ]);
+      const facts = (enabled: boolean) =>
+        words(render(bare, Home, home(3), enabled));
+      assert.match(facts(true), /Pagamento Pix ou cartão, pelo Mercado Pago/);
+      assert.match(facts(true), /Frete Calculado pelo CEP, antes de pagar/);
+      assert.doesNotMatch(facts(false), /Pagamento|Frete/);
+    });
+
+    test("o carrinho sai do servidor sem dizer que está vazio", () => {
+      const html = render(full, CartPage, null, true);
+      checkPage(html);
+      assert.match(html, /<meta name="robots" content="noindex"/);
+      assert.match(html, /Abrindo o carrinho/);
+      assert.doesNotMatch(html, /está vazio/);
+      assert.match(html, /<noscript>.*precisa do JavaScript.*WhatsApp/s);
+    });
+
+    const line = (item: QuotedItem) =>
+      words(
+        main(
+          render(full, () => (
+            <CartLine item={item} known={item} onRemove={() => {}} />
+          )),
+        ),
+      );
+
+    test("cada situação do item tem o seu recado", () => {
+      const fine = line(quoted("1", { quantity: 3 }));
+      assert.match(fine, /R\$ 59,90 cada.*Total do item: R\$ 179,70/);
+      assert.doesNotMatch(fine, /Só há|Indisponível/);
+      const few = line(
+        quoted("1", {
+          quantity: 5,
+          status: CartItemStatus.NOT_ENOUGH,
+          maxQuantity: 2,
+        }),
+      );
+      assert.match(few, /Só há 2\. Usar 2/);
+      assert.doesNotMatch(few, /Total do item/);
+      const gone = line(
+        quoted("1", {
+          name: "",
+          unitPriceCents: 0,
+          status: CartItemStatus.UNAVAILABLE,
+        }),
+      );
+      assert.match(gone, /Produto que saiu da loja Indisponível\./);
+      assert.doesNotMatch(gone, /R\$/);
+    });
+
+    const summary = (items: QuotedItem[], state: Partial<QuoteResult>) =>
+      main(
+        render(
+          full,
+          () => <CartSummary cart={items} result={result(state)} />,
+          null,
+          true,
+        ),
+      );
+
+    test("o resumo mostra a entrega, e nunca um total fechado", () => {
+      const item = quoted("1");
+      const before = summary([item], { quote: quoteOf([item]) });
+      assert.match(words(before), /Entrega Calculada pelo CEP/);
+      assert.match(before, /href="\/finalizar"/);
+      assert.match(words(before), /Desistência 7 dias.*Lia Souza Costura ME/);
+      const after = words(
+        summary([item], {
+          destination: CURITIBA,
+          quote: quoteOf([item], {
+            deliveryOptions: [
+              deliveryOption({
+                id: "pickup",
+                method: DeliveryMethod.PICKUP,
+                name: "Retirada na loja",
+                priceCents: 0,
+                days: 0,
+              }),
+              deliveryOption(),
+            ],
+          }),
+        }),
+      );
+      assert.match(after, /Entrega para 80010-000, Curitiba, PR/);
+      assert.match(
+        after,
+        /Retirada na loja Grátis Pronto para retirar em até 3/,
+      );
+      assert.match(after, /R\$ 27,48 Chega em até 10 dias depois do pagamento/);
+      assert.match(after, /Subtotal \(1 item\) R\$ 59,90 Entrega R\$ 27,48/);
+      assert.doesNotMatch(after, /\bTotal\b/);
+    });
+
+    test("item com problema bloqueia com um motivo à vista", () => {
+      const item = quoted("1", { status: CartItemStatus.UNAVAILABLE });
+      const quote = quoteOf([item]);
+      assert.match(
+        words(summary([item], { quote })),
+        /Há um item com problema.*Finalizar compra/,
+      );
+      const fine = quoted("1");
+      assert.doesNotMatch(
+        words(summary([fine], { quote: quoteOf([fine]) })),
+        /problema/,
+      );
+    });
+
+    test("frete com falha, sem entrega e erro têm saída", () => {
+      const item = quoted("1");
+      const failed = words(
+        summary([item], {
+          destination: CURITIBA,
+          quote: quoteOf([item], { carrierFailed: true }),
+        }),
+      );
+      assert.match(failed, /Não deu para calcular o frete.*Tentar de novo/);
+      assert.doesNotMatch(failed, /Nenhuma entrega/);
+      const none = words(
+        summary([item], { destination: CURITIBA, quote: quoteOf([item]) }),
+      );
+      assert.match(none, /Nenhuma entrega .* Combinar pelo WhatsApp/);
+      const error = words(summary([item], { error: "Caiu." }));
+      assert.match(error, /Caiu\..*continuam no carrinho.*Tentar de novo/);
+    });
+
+    test("venda desligada com itens: avisa e manda a lista para a loja", () => {
+      const item = quoted("1", { quantity: 2, variantLabel: "Cor: Azul" });
+      const html = summary([item], {
+        quote: quoteOf([item], { enabled: false }),
+      });
+      assert.match(html, /não está fechando pedidos pelo site agora/);
+      assert.doesNotMatch(html, /finalizar|CEP/i);
+      const message = encodeURIComponent("2 × Produto 1 (Cor: Azul)");
+      assert.ok(html.includes(message));
     });
   });
 }

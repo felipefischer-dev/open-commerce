@@ -14,12 +14,17 @@ import { StoreFooter } from "@/components/store-footer";
 import { StoreHeader } from "@/components/store-header";
 import { DISPLAY_FONT_FILES } from "@/lib/fonts";
 import { useStore } from "@/lib/store";
+import { CheckoutRequests } from "@/requests/checkout.requests.server";
 import { StoreRequests } from "@/requests/store.requests.server";
 import type { Route } from "./+types/root";
 import "./app.css";
 
-export async function loader() {
-  return StoreRequests.readStore();
+export async function loader({ request }: Route.LoaderArgs) {
+  const [store, checkoutEnabled] = await Promise.all([
+    StoreRequests.readStore(),
+    CheckoutRequests.isEnabled(request),
+  ]);
+  return { store, checkoutEnabled };
 }
 
 /** Trocar de variação ou de página não muda os dados da loja. */
@@ -59,6 +64,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
             crossOrigin="anonymous"
           />
         ) : null}
+        {/* Sem JavaScript, o que depende dele daria um botão que não responde. */}
+        <noscript>
+          <style>{".needs-js{display:none!important}"}</style>
+        </noscript>
         <Meta />
         <Links />
       </head>
