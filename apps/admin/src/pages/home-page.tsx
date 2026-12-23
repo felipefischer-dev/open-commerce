@@ -16,6 +16,12 @@ export function HomePage() {
         <Button asChild variant="outline" className="h-11">
           <Link to="/loja">Personalizar a loja</Link>
         </Button>
+        <Button asChild variant="outline" className="h-11">
+          <Link to="/pedidos">Ver pedidos</Link>
+        </Button>
+        <Button asChild variant="outline" className="h-11">
+          <Link to="/entregas">Configurar entregas</Link>
+        </Button>
       </div>
       <p className="mt-8 text-muted-foreground">
         Ainda usa a senha inicial?{" "}
