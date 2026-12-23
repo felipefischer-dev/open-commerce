@@ -5,15 +5,19 @@ export function FormSection({
   title,
   description,
   field,
+  anchor,
   children,
 }: {
   title: string;
   description?: ReactNode;
   /** Deixa o título receber o foco com `form.focusField`. */
   field?: string;
+  /** Deixa um link `#anchor` trazer até o título, com o foco. */
+  anchor?: string;
   children: ReactNode;
 }) {
-  const id = useId();
+  const ownId = useId();
+  const id = anchor ?? ownId;
   return (
     <section
       aria-labelledby={id}
@@ -23,7 +27,7 @@ export function FormSection({
         <h2
           id={id}
           data-field={field}
-          tabIndex={field ? -1 : undefined}
+          tabIndex={field || anchor ? -1 : undefined}
           className="scroll-mt-6 text-lg font-semibold outline-none"
         >
           {title}

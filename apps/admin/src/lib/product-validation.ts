@@ -4,6 +4,9 @@ import {
   PRODUCT_MAX_PRODUCTION_DAYS,
   PRODUCT_MAX_STOCK,
   PRODUCT_MAX_VARIANTS,
+  PRODUCT_SPEC_NAME_MAX_LENGTH,
+  PRODUCT_SPEC_VALUE_MAX_LENGTH,
+  PRODUCT_SUMMARY_MAX_LENGTH,
   ProductAvailability,
   ProductStatus,
 } from "@open-commerce/shared";
@@ -12,9 +15,11 @@ import {
   hasBulkStock,
   hasValueNamed,
   isPackageEmpty,
+  isSpecEmpty,
   type OptionState,
   type PackageState,
   type ProductFormState,
+  type SpecState,
   variantKey,
 } from "@/lib/product-form";
 import {
@@ -30,12 +35,15 @@ import { normalizeText } from "@/lib/text";
 /** Identifica cada campo no mapa de erros e no `data-field` da tela. */
 export const FIELD = {
   name: "name",
+  summary: "summary",
   description: "description",
   price: "price",
   combinations: "combinations",
   productionDays: "productionDays",
   bulkStock: "bulkStock",
   variants: "variants",
+  specName: (key: string) => `spec:${key}:name`,
+  specValue: (key: string) => `spec:${key}:value`,
   optionName: (key: string) => `option:${key}:name`,
   optionDraft: (key: string) => `option:${key}:draft`,
   value: (key: string) => `value:${key}`,
@@ -89,6 +97,30 @@ function textError(
   const { length } = text.trim();
   if (required && length === 0) return `Informe ${label}`;
   return length > max ? `Use até ${count.format(max)} caracteres` : null;
+}
+
+function checkSpec(
+  spec: SpecState,
+  previous: readonly SpecState[],
+  fail: Fail,
+): void {
+  if (isSpecEmpty(spec)) return;
+  const nameError = textError(
+    spec.name,
+    "o nome",
+    PRODUCT_SPEC_NAME_MAX_LENGTH,
+  );
+  const name = normalizeText(spec.name.trim());
+  if (nameError) fail(FIELD.specName(spec.key), nameError);
+  else if (previous.some((item) => normalizeText(item.name.trim()) === name)) {
+    fail(FIELD.specName(spec.key), "Já existe uma linha com este nome");
+  }
+  const valueError = textError(
+    spec.value,
+    "o valor",
+    PRODUCT_SPEC_VALUE_MAX_LENGTH,
+  );
+  if (valueError) fail(FIELD.specValue(spec.key), valueError);
 }
 
 function checkOption(
@@ -182,6 +214,13 @@ export function validateProduct(state: ProductFormState): FieldErrors {
 
   const nameError = textError(state.name, "o nome do produto", NAME_MAX_LENGTH);
   if (nameError) fail(FIELD.name, nameError);
+  const summaryError = textError(
+    state.summary,
+    "o resumo",
+    PRODUCT_SUMMARY_MAX_LENGTH,
+    false,
+  );
+  if (summaryError) fail(FIELD.summary, summaryError);
   const descriptionError = textError(
     state.description,
     "a descrição",
@@ -193,6 +232,9 @@ export function validateProduct(state: ProductFormState): FieldErrors {
     fail(FIELD.price, priceMessage("o preço do produto"));
   }
 
+  state.specs.forEach((spec, index) => {
+    checkSpec(spec, state.specs.slice(0, index), fail);
+  });
   state.options.forEach((option, index) => {
     checkOption(option, state.options.slice(0, index), fail);
   });
