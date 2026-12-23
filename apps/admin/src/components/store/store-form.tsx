@@ -61,6 +61,8 @@ export function StoreForm({
     save.mutate(toPayload(form.state, form.revision), {
       onSuccess: (saved) => {
         form.reset(saved);
+        cover.markChecked();
+        aboutPhoto.markChecked();
         setNotice("Alterações salvas. A loja já mostra a versão nova.");
       },
       onError: setError,

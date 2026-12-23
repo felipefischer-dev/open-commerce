@@ -221,6 +221,14 @@ test("nomes repetidos na ficha ignoram acentos e maiúsculas", () => {
   assert.deepEqual(fields(state), [FIELD.specName("s1")]);
 });
 
+test("espaço repetido não esconde um nome repetido na ficha", () => {
+  const state = withSpecs([
+    ["Peso líquido", "500 g"],
+    ["Peso  líquido", "480 g"],
+  ]);
+  assert.deepEqual(fields(state), [FIELD.specName("s1")]);
+});
+
 test("tamanho máximo do resumo e da ficha", () => {
   const full = withSpecs([["a".repeat(40), "b".repeat(200)]]);
   assert.deepEqual(fields({ ...full, summary: "a".repeat(80) }), []);

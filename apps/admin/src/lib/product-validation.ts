@@ -30,7 +30,7 @@ import {
   PACKAGE_MAX_SIDE_CM,
   PACKAGE_MAX_WEIGHT_GRAMS,
 } from "@/lib/product-limits";
-import { normalizeText } from "@/lib/text";
+import { lineKey, normalizeText } from "@/lib/text";
 
 /** Identifica cada campo no mapa de erros e no `data-field` da tela. */
 export const FIELD = {
@@ -110,9 +110,9 @@ function checkSpec(
     "o nome",
     PRODUCT_SPEC_NAME_MAX_LENGTH,
   );
-  const name = normalizeText(spec.name.trim());
+  const name = lineKey(spec.name);
   if (nameError) fail(FIELD.specName(spec.key), nameError);
-  else if (previous.some((item) => normalizeText(item.name.trim()) === name)) {
+  else if (previous.some((item) => lineKey(item.name) === name)) {
     fail(FIELD.specName(spec.key), "Já existe uma linha com este nome");
   }
   const valueError = textError(

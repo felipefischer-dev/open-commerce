@@ -32,3 +32,36 @@ export function mergeSaved(current: Store | undefined, saved: Store): Store {
   const { logo, cover, aboutPhoto } = current;
   return { ...saved, logo, cover, aboutPhoto };
 }
+
+/** A foto já não existe no servidor. */
+export function withoutPhoto(current: Store, slot: StoreImageSlot): Store {
+  return { ...current, [PHOTO_FIELD[slot]]: null };
+}
+
+/**
+ * Leitura pedida em "Recarregar dados". O que mudou na tela desde que ela saiu
+ * é mais novo: uma foto enviada ou removida, ou um salvamento.
+ */
+export function mergeReload(
+  before: Store | undefined,
+  current: Store | undefined,
+  read: Store,
+): Store {
+  if (!current || current === before) return read;
+  if (current.revision > read.revision) return current;
+  const merged = { ...read };
+  for (const field of Object.values(PHOTO_FIELD)) {
+    if (current[field] !== before?.[field]) merged[field] = current[field];
+  }
+  return merged;
+}
+
+/** O que aparece embaixo da foto. O pedido de conferir some sem descrição. */
+export function photoMessage(
+  photo: { busy: boolean; status: string; unchecked: boolean },
+  description: string,
+): string {
+  return photo.unchecked && !photo.busy && description.trim() !== ""
+    ? "Foto trocada. Confira a descrição e salve."
+    : photo.status;
+}

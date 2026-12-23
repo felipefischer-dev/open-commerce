@@ -41,6 +41,7 @@ export function StorySection({
         hint="Você, a equipe ou o lugar onde tudo é feito."
         image={image}
         photo={photo}
+        description={state.aboutPhotoAlt}
       />
       {image ? (
         <FormField
@@ -49,7 +50,10 @@ export function StorySection({
           autoComplete="off"
           maxLength={STORE_PHOTO_ALT_MAX_LENGTH}
           value={state.aboutPhotoAlt}
-          onChange={(event) => change({ aboutPhotoAlt: event.target.value })}
+          onChange={(event) => {
+            change({ aboutPhotoAlt: event.target.value });
+            photo.markChecked();
+          }}
           {...form.field("aboutPhotoAlt")}
         />
       ) : null}
