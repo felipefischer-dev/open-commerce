@@ -1,6 +1,6 @@
-import { StoreTheme } from "@open-commerce/shared";
+import { ratioOf, StoreTheme } from "@open-commerce/shared";
 import { ProductCard } from "@/components/product-card";
-import { gridShape, type PhotoShape, ratioOf, rowSizes } from "@/lib/layout";
+import { gridShape, type PhotoShape, rowSizes } from "@/lib/layout";
 import { useStore } from "@/lib/store";
 import type { CatalogItem } from "@/lib/types";
 import { cn } from "@/lib/utils";

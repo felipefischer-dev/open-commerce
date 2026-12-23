@@ -1,12 +1,11 @@
-import { STORE_COVER_MIN_WIDTH } from "@open-commerce/shared";
-import { photoFit, ratioOf } from "./layout";
+import {
+  coverOpens,
+  openingProduct,
+  ratioOf,
+  secondProduct,
+} from "@open-commerce/shared";
 import { storeName } from "./store";
 import type { CatalogItem, Store, StoreImage } from "./types";
-
-const PRODUCT_MIN_WIDTH = 800;
-/** A foto de apoio ocupa menos espaço que a principal, e é larga. */
-const SECOND_MIN_WIDTH = 600;
-export const SECOND_RATIO = 1.6;
 
 export interface OpeningPhoto {
   image: StoreImage;
@@ -15,21 +14,10 @@ export interface OpeningPhoto {
   slug: string | null;
 }
 
-function opensWell(image: StoreImage, minWidth: number): boolean {
-  const ratio = ratioOf(image);
-  return image.width >= minWidth && ratio >= 0.6 && ratio <= 1.9;
-}
-
-function productPhoto(
-  items: readonly CatalogItem[],
-  minWidth: number,
-): OpeningPhoto | null {
-  for (const { cover, name, slug } of items) {
-    if (cover && opensWell(cover, minWidth)) {
-      return { image: cover, alt: cover.alt || name, slug };
-    }
-  }
-  return null;
+function photoOf(item: CatalogItem | undefined): OpeningPhoto | null {
+  if (!item?.cover) return null;
+  const { cover, name, slug } = item;
+  return { image: cover, alt: cover.alt || name, slug };
 }
 
 /** Foto que abre a loja. Null: a abertura é só letra. */
@@ -37,10 +25,10 @@ export function opening(
   store: Pick<Store, "cover" | "coverAlt">,
   items: readonly CatalogItem[],
 ): OpeningPhoto | null {
-  if (store.cover && store.cover.width >= STORE_COVER_MIN_WIDTH) {
+  if (store.cover && coverOpens(store.cover)) {
     return { image: store.cover, alt: store.coverAlt, slug: null };
   }
-  return productPhoto(items, PRODUCT_MIN_WIDTH);
+  return photoOf(openingProduct(items));
 }
 
 /** A capa deitada é ambiente e enche o espaço; produto só se corta pouco. */
@@ -84,16 +72,11 @@ export function homeView(store: Store, { items, total }: HomeData): HomeView {
   const photo = opening(store, items);
   const [first] = items;
   const single = total === 1 && first ? first : null;
-  const others = items.filter(
-    ({ slug, cover }) =>
-      slug !== photo?.slug &&
-      cover !== null &&
-      photoFit(cover, SECOND_RATIO) === "cover",
-  );
+  const opener = items.find(({ slug }) => slug === photo?.slug);
   return {
     title: store.tagline || storeName(store),
     photo,
-    second: single || !photo ? null : productPhoto(others, SECOND_MIN_WIDTH),
+    second: single || !photo ? null : photoOf(secondProduct(items, opener)),
     single,
     singleOpens: single !== null && photo?.slug === single.slug,
     action: first

@@ -1,7 +1,6 @@
-import { StoreTheme } from "@open-commerce/shared";
+import { ratioOf, StoreTheme } from "@open-commerce/shared";
 import { useSyncExternalStore } from "react";
 import { Photo } from "@/components/photo";
-import { ratioOf } from "@/lib/layout";
 import { useStore } from "@/lib/store";
 import type { CatalogImage } from "@/lib/types";
 import { cn } from "@/lib/utils";

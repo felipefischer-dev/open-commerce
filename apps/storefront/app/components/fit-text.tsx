@@ -1,5 +1,5 @@
+import { widestWord } from "@open-commerce/shared";
 import type { CSSProperties } from "react";
-import { widestWord } from "@/lib/layout";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 

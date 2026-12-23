@@ -11,6 +11,7 @@ import type { CatalogItem, Store } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
   AllProductsLink,
+  growsWithScreen,
   OpeningAction,
   OpeningText,
   StoryTeaser,
@@ -32,7 +33,10 @@ function Feature({ item }: { item: CatalogItem }) {
             phone: { ratio: 0.9, vw: 100 },
             desktop: { ratio: 0.85, vw: 55 },
           }}
-          className="h-90 rounded-tr-[8.75rem] md:h-120 lg:h-150 lg:rounded-tr-[12.5rem]"
+          className={cn(
+            "h-90 rounded-tr-[8.75rem] md:h-120 lg:h-150 lg:rounded-tr-[12.5rem]",
+            growsWithScreen(item.cover),
+          )}
         />
       ) : (
         <TypeTile className="max-lg:hidden lg:min-h-130 lg:rounded-tr-[12.5rem]">

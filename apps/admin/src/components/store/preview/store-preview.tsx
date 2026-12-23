@@ -35,28 +35,37 @@ export function StorePreview({
   photos: Pick<Store, "logo" | "cover">;
   colors: StoreColors;
 }) {
-  const { data: products = [] } = useProducts();
+  const { data: products } = useProducts();
+  const content = previewContent(state, photos, products ?? []);
   const { theme } = state;
   const Preview = PREVIEWS[theme];
   return (
-    <div
-      role="img"
-      aria-label={`Prévia da loja com o tema ${STORE_THEME_LABELS[theme]}`}
-      style={storeStyle(theme, colors) as CSSProperties}
-      className="@container overflow-hidden rounded-[0.5rem] border border-(--input) bg-background text-foreground"
-    >
-      {/* Uma tela de 1280px encolhida: cada passo de espaço vale 4px dela. */}
+    <>
       <div
-        style={
-          {
-            "--spacing": "calc(100cqw / 320)",
-            fontFamily: "var(--font-sans)",
-          } as CSSProperties
-        }
-        className="text-[max(0.6875rem,1.5cqw)] leading-snug"
+        role="img"
+        aria-label={`Prévia da loja com o tema ${STORE_THEME_LABELS[theme]}`}
+        style={storeStyle(theme, colors) as CSSProperties}
+        className="@container overflow-hidden rounded-[0.5rem] border border-(--input) bg-background text-foreground"
       >
-        <Preview content={previewContent(state, photos, products)} />
+        {/* Uma tela de 1280px encolhida: cada passo de espaço vale 4px dela. */}
+        <div
+          style={
+            {
+              "--spacing": "calc(100cqw / 320)",
+              fontFamily: "var(--font-sans)",
+            } as CSSProperties
+          }
+          className="text-[max(0.6875rem,1.5cqw)] leading-snug"
+        >
+          <Preview content={content} />
+        </div>
       </div>
-    </div>
+      {products && content.samples ? (
+        <p className="mt-2 text-sm text-muted-foreground">
+          Os produtos da prévia são exemplos. Publique o primeiro para ver os
+          seus.
+        </p>
+      ) : null}
+    </>
   );
 }

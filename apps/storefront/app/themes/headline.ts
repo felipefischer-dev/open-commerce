@@ -1,4 +1,4 @@
-import type { HeadlineStep } from "@/lib/layout";
+import type { HeadlineStep } from "@open-commerce/shared";
 
 export const HEADLINE: Record<HeadlineStep, string> = {
   0: "headline-0",

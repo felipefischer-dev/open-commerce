@@ -1,7 +1,7 @@
+import { headlineSize } from "@open-commerce/shared";
 import { FitText } from "@/components/fit-text";
 import { Photo } from "@/components/photo";
 import { fillsOpening } from "@/lib/home";
-import { headlineSize } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import { HEADLINE } from "../headline";
 import type { OpeningProps } from "../types";

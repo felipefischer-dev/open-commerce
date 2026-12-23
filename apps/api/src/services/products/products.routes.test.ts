@@ -297,6 +297,10 @@ describe("products routes", { concurrency: false }, () => {
         totalStock: 7,
         activeVariantCount: 2,
         thumbUrl: current.images[0]?.thumbUrl,
+        coverSize: {
+          width: current.images[0]?.width,
+          height: current.images[0]?.height,
+        },
         updatedAt: current.updatedAt,
       },
       {
@@ -309,6 +313,7 @@ describe("products routes", { concurrency: false }, () => {
         totalStock: null,
         activeVariantCount: 0,
         thumbUrl: null,
+        coverSize: null,
         updatedAt: second.updatedAt,
       },
     ]);

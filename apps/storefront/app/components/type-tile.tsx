@@ -1,6 +1,6 @@
+import { type HeadlineStep, headlineSize } from "@open-commerce/shared";
 import type { ReactNode } from "react";
 import { FitText } from "@/components/fit-text";
-import { type HeadlineStep, headlineSize } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 
 const SIZES: Record<HeadlineStep, string> = {

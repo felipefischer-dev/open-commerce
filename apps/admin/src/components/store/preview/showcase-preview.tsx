@@ -1,4 +1,5 @@
-import { headlineStep, type PreviewContent } from "@/lib/store-preview";
+import { headlineSize, StoreTheme } from "@open-commerce/shared";
+import type { PreviewContent } from "@/lib/store-preview";
 import { cn } from "@/lib/utils";
 import {
   DISPLAY,
@@ -7,6 +8,7 @@ import {
   PreviewIntro,
   PreviewName,
   PreviewPhoto,
+  PreviewTitle,
 } from "./parts";
 
 const TITLE = [
@@ -23,8 +25,7 @@ export function ShowcasePreview({ content }: { content: PreviewContent }) {
   const { title, photo, second, action } = content;
   const products = content.products.slice(0, 3);
   const heading = cn(
-    DISPLAY,
-    TITLE[headlineStep(title)],
+    TITLE[headlineSize(title)],
     "leading-[1.05] font-semibold tracking-tight",
   );
 
@@ -48,7 +49,11 @@ export function ShowcasePreview({ content }: { content: PreviewContent }) {
             <PreviewPhoto src={photo} className="absolute inset-0 h-full" />
           </div>
           <div className="flex min-w-0 flex-col justify-between gap-6 bg-(--surface) p-11 pb-10">
-            <p className={heading}>{title}</p>
+            <PreviewTitle
+              text={title}
+              theme={StoreTheme.SHOWCASE}
+              className={heading}
+            />
             <div className="text-muted-foreground">
               <PreviewIntro content={content} className="mb-6" />
               <PreviewButton>{action}</PreviewButton>
@@ -58,7 +63,11 @@ export function ShowcasePreview({ content }: { content: PreviewContent }) {
         </div>
       ) : (
         <div className="flex min-h-120 flex-col justify-between gap-10 bg-(--brand) px-10 py-14 text-(--brand-foreground)">
-          <p className={cn(heading, "max-w-[17ch] [--scale:1.5]")}>{title}</p>
+          <PreviewTitle
+            text={title}
+            theme={StoreTheme.SHOWCASE}
+            className={cn(heading, "max-w-[17ch] [--scale:1.5]")}
+          />
           <div className="flex items-end justify-between gap-10">
             <PreviewIntro content={content} className="min-w-0" />
             <PreviewButton className="shrink-0 border-transparent bg-(--brand-foreground) text-(--brand)">

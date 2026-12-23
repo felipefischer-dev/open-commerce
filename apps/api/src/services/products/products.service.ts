@@ -83,6 +83,8 @@ export interface ProductSummaryDto {
   totalStock: number | null;
   activeVariantCount: number;
   thumbUrl: string | null;
+  /** Tamanho da foto original da capa: decide se ela pode abrir a loja. */
+  coverSize: { width: number; height: number } | null;
   updatedAt: string;
 }
 
@@ -171,6 +173,7 @@ function toSummary(row: SummaryLean): ProductSummaryDto {
         : active.reduce((total, variant) => total + variant.stock, 0),
     activeVariantCount: active.length,
     thumbUrl: cover ? mediaUrls(cover.fileId).thumb : null,
+    coverSize: cover ? { width: cover.width, height: cover.height } : null,
     updatedAt: row.updatedAt.toISOString(),
   };
 }

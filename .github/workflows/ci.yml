@@ -82,7 +82,7 @@ jobs:
           page=$(curl -fsS http://127.0.0.1:8097/)
           grep -q 'href="/produtos/camiseta"' <<< "$page"
           page=$(curl -fsS http://127.0.0.1:8097/produtos/camiseta)
-          grep -q '<h1[^>]*>Camiseta' <<< "$page"
+          grep -qE '<h1[^>]*>(<span[^>]*>)*Camiseta' <<< "$page"
           echo "produto na loja OK"
 
           store='{

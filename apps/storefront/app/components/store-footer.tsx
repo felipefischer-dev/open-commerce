@@ -1,9 +1,12 @@
-import { StoreTheme } from "@open-commerce/shared";
+import {
+  type HeadlineStep,
+  headlineSize,
+  StoreTheme,
+} from "@open-commerce/shared";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { FitText } from "@/components/fit-text";
 import { ContactLinks, SellerLines } from "@/components/seller";
-import { type HeadlineStep, headlineSize } from "@/lib/layout";
 import { hasContact } from "@/lib/purchase";
 import { storeName, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";

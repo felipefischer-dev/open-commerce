@@ -7,7 +7,7 @@ import {
   StoreTheme,
 } from "@open-commerce/shared";
 import { makePhoto, makeStore } from "./store.fixture.js";
-import { headlineStep, previewContent } from "./store-preview.js";
+import { previewContent } from "./store-preview.js";
 import type { ProductSummary } from "./types.js";
 
 function product(
@@ -24,6 +24,7 @@ function product(
     totalStock: 1,
     activeVariantCount: 1,
     thumbUrl: `/media/${id}-sm.webp`,
+    coverSize: { width: 1200, height: 900 },
     updatedAt: "2026-01-01T00:00:00.000Z",
     ...changes,
   };
@@ -65,18 +66,40 @@ describe("prévia da loja", () => {
   test("só entram produtos publicados e, se algum tiver foto, com foto", () => {
     const items = [
       product("1"),
-      product("2", { thumbUrl: null }),
+      product("2", { thumbUrl: null, coverSize: null }),
       product("3", { status: ProductStatus.DRAFT }),
     ];
     const content = previewContent(store, withCover, items);
     assert.deepEqual(ids(content.products), ["1"]);
-    assert.equal(content.action, "Ver o produto");
+    // O sem foto também está à venda, na lista de produtos.
+    assert.equal(content.action, "Ver os produtos");
+    const open = previewContent(store, bare, items);
+    assert.equal(open.photo, "/media/1-sm.webp");
+    assert.equal(open.single, null);
+    assert.deepEqual(ids(open.products), ["1"]);
   });
 
   test("o único produto, na foto de abertura, não se repete", () => {
     const content = previewContent(store, bare, [product("1")]);
     assert.equal(content.single?.id, "1");
     assert.deepEqual(content.products, []);
+    assert.equal(content.action, "Ver o produto");
+  });
+
+  test("não abre com foto que a loja recusaria", () => {
+    const items = [
+      product("4", { coverSize: { width: 799, height: 799 } }),
+      product("3", { coverSize: { width: 900, height: 1600 } }),
+      product("2"),
+      product("1", { coverSize: { width: 600, height: 500 } }),
+    ];
+    const content = previewContent(store, bare, items);
+    assert.equal(content.photo, "/media/2-sm.webp");
+    assert.equal(content.second, "/media/4-sm.webp");
+    const refused = previewContent(store, bare, items.slice(0, 2));
+    assert.equal(refused.photo, null);
+    assert.equal(refused.second, null);
+    assert.deepEqual(ids(refused.products), ["4", "3"]);
   });
 
   test("sem produtos, mostra exemplos sem foto", () => {
@@ -84,6 +107,8 @@ describe("prévia da loja", () => {
     assert.equal(content.photo, null);
     assert.equal(content.products.length, 2);
     assert.ok(content.products.every(({ photo }) => photo === null));
+    assert.equal(content.samples, true);
+    assert.equal(previewContent(store, bare, [product("1")]).samples, false);
   });
 
   test("preço que varia mostra o menor", () => {
@@ -91,11 +116,4 @@ describe("prévia da loja", () => {
     const [first] = previewContent(store, withCover, items).products;
     assert.match(first?.price ?? "", /^A partir de R\$/);
   });
-});
-
-test("frase longa ou palavra comprida desce de tamanho", () => {
-  assert.equal(headlineStep("Mel puro, colhido aqui"), 0);
-  assert.equal(headlineStep("Mochilas e bolsas para usar todo dia"), 1);
-  assert.equal(headlineStep("a".repeat(18)), 3);
-  assert.equal(headlineStep("palavra ".repeat(10).trim()), 3);
 });

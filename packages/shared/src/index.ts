@@ -1,5 +1,15 @@
 export { isHexColor } from "./color.js";
+export { type HeadlineStep, headlineSize, widestWord } from "./headline.js";
 export { formatCents } from "./money.js";
+export {
+  coverOpens,
+  OPENING_SECOND_RATIO,
+  openingProduct,
+  type PhotoSize,
+  photoFit,
+  ratioOf,
+  secondProduct,
+} from "./opening.js";
 export {
   IMAGE_CONTENT_TYPES,
   IMAGE_MAX_BYTES,

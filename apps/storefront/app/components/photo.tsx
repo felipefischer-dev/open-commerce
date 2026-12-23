@@ -1,4 +1,5 @@
-import { type PhotoSlots, photoFit, photoSizes } from "@/lib/layout";
+import { photoFit } from "@open-commerce/shared";
+import { type PhotoSlots, photoSizes } from "@/lib/layout";
 import type { StoreImage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 

@@ -1,4 +1,5 @@
-import { headlineStep, type PreviewContent } from "@/lib/store-preview";
+import { headlineSize, StoreTheme } from "@open-commerce/shared";
+import type { PreviewContent } from "@/lib/store-preview";
 import { cn } from "@/lib/utils";
 import {
   DISPLAY,
@@ -7,6 +8,7 @@ import {
   PreviewIntro,
   PreviewName,
   PreviewPhoto,
+  PreviewTitle,
 } from "./parts";
 
 const TITLE = [
@@ -45,15 +47,14 @@ export function LabelPreview({ content }: { content: PreviewContent }) {
           )}
         >
           <div className="flex min-w-0 flex-col justify-between gap-9">
-            <p
+            <PreviewTitle
+              text={title}
+              theme={StoreTheme.LABEL}
               className={cn(
-                DISPLAY,
-                TITLE[headlineStep(title)],
+                TITLE[headlineSize(title)],
                 "leading-[0.88] font-extrabold tracking-[-0.01em]",
               )}
-            >
-              {title}
-            </p>
+            />
             <div className="flex items-center gap-6">
               <PreviewButton className="shrink-0 rounded-full border-transparent bg-(--brand-foreground) font-bold text-(--brand)">
                 {action}

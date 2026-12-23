@@ -1,9 +1,18 @@
+import { ratioOf } from "@open-commerce/shared";
 import { Link } from "react-router";
 import { paragraphs } from "@/lib/layout";
 import { countLabel, deadlineShort, priceLabel } from "@/lib/product-texts";
-import type { Store } from "@/lib/types";
+import type { Store, StoreImage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { HomeProps } from "./types";
+
+/**
+ * Até o tablet a foto principal ocupa a largura toda: em pé ou quadrada, ela
+ * cresce com a tela para mais da metade continuar à vista.
+ */
+export function growsWithScreen(image: StoreImage): string {
+  return ratioOf(image) < 1.3 ? "max-lg:min-h-[79cqw]" : "";
+}
 
 /** Intro da loja e, quando for o caso, o único produto ou o aviso de preparo. */
 export function OpeningText({ store, view, items }: HomeProps) {

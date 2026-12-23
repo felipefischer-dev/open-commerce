@@ -1,10 +1,11 @@
+import { headlineSize, OPENING_SECOND_RATIO } from "@open-commerce/shared";
 import { Link } from "react-router";
 import { FitText } from "@/components/fit-text";
 import { Photo } from "@/components/photo";
-import { fillsOpening, SECOND_RATIO } from "@/lib/home";
-import { headlineSize } from "@/lib/layout";
+import { fillsOpening } from "@/lib/home";
 import { cn } from "@/lib/utils";
 import { HEADLINE } from "../headline";
+import { growsWithScreen } from "../parts";
 import type { OpeningProps } from "../types";
 
 /** Fotos encostadas na borda, com o texto em um painel no meio delas. */
@@ -44,7 +45,11 @@ export function ShowcaseOpening({
       )}
     >
       <div
-        className={cn("relative h-100 lg:h-auto", second && "lg:row-span-2")}
+        className={cn(
+          "relative h-100 lg:h-auto",
+          growsWithScreen(photo.image),
+          second && "lg:row-span-2",
+        )}
       >
         <Photo
           image={photo.image}
@@ -77,8 +82,8 @@ export function ShowcaseOpening({
             image={second.image}
             alt={second.alt}
             slots={{
-              phone: { ratio: SECOND_RATIO, vw: 41 },
-              desktop: { ratio: SECOND_RATIO, vw: 41 },
+              phone: { ratio: OPENING_SECOND_RATIO, vw: 41 },
+              desktop: { ratio: OPENING_SECOND_RATIO, vw: 41 },
             }}
             className="absolute inset-0 h-full"
           />

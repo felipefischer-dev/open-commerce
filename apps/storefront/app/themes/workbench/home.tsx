@@ -1,3 +1,4 @@
+import { ratioOf } from "@open-commerce/shared";
 import { Link } from "react-router";
 import { FitText } from "@/components/fit-text";
 import { Photo } from "@/components/photo";
@@ -6,7 +7,6 @@ import { PurchaseFacts } from "@/components/purchase-facts";
 import { SpecSheet } from "@/components/spec-sheet";
 import { TileName, TypeTile } from "@/components/type-tile";
 import { openedLast } from "@/lib/home";
-import { ratioOf } from "@/lib/layout";
 import { homeSpecs, priceLabel } from "@/lib/product-texts";
 import type { CatalogItem, Store } from "@/lib/types";
 import { cn } from "@/lib/utils";

@@ -1,11 +1,12 @@
-import { headlineStep, type PreviewContent } from "@/lib/store-preview";
+import { headlineSize, StoreTheme } from "@open-commerce/shared";
+import type { PreviewContent } from "@/lib/store-preview";
 import { cn } from "@/lib/utils";
 import {
-  DISPLAY,
   PreviewButton,
   PreviewHeader,
   PreviewIntro,
   PreviewPhoto,
+  PreviewTitle,
 } from "./parts";
 
 const TITLE = [
@@ -36,15 +37,15 @@ export function WorkbenchPreview({ content }: { content: PreviewContent }) {
             : "bg-(--surface) py-24 [--scale:1.4]",
         )}
       >
-        <p
+        <PreviewTitle
+          text={title}
+          theme={StoreTheme.WORKBENCH}
+          column={photo ? "calc(60cqw - var(--spacing) * 30)" : undefined}
           className={cn(
-            DISPLAY,
-            TITLE[headlineStep(title)],
+            TITLE[headlineSize(title)],
             "leading-[1.14] font-medium",
           )}
-        >
-          {title}
-        </p>
+        />
         <PreviewIntro
           content={content}
           className="mt-5 max-w-150 text-muted-foreground"
@@ -55,14 +56,12 @@ export function WorkbenchPreview({ content }: { content: PreviewContent }) {
         <div className="mt-20 mb-16 grid grid-cols-[1.7fr_1fr] items-end">
           <PreviewPhoto src={piece.photo} className="h-130" />
           <div className="min-w-0 pr-14 pl-12">
-            <p
-              className={cn(
-                DISPLAY,
-                "line-clamp-2 text-[max(0.75rem,2.7cqw)] leading-tight font-medium",
-              )}
-            >
-              {piece.name}
-            </p>
+            <PreviewTitle
+              text={piece.name}
+              theme={StoreTheme.WORKBENCH}
+              textClassName="line-clamp-2"
+              className="text-[max(0.75rem,2.7cqw)] leading-tight font-medium"
+            />
             {/* A ficha ficaria ilegível neste tamanho: só as linhas dela. */}
             <div className="mt-5 border-t-[max(1px,0.16cqw)] border-foreground">
               {["w-3/5", "w-4/5", "w-1/2"].map((width) => (

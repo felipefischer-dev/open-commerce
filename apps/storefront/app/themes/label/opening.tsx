@@ -1,9 +1,10 @@
+import { headlineSize } from "@open-commerce/shared";
 import { FitText } from "@/components/fit-text";
 import { Photo } from "@/components/photo";
 import { fillsOpening } from "@/lib/home";
-import { headlineSize } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import { HEADLINE } from "../headline";
+import { growsWithScreen } from "../parts";
 import type { OpeningProps } from "../types";
 
 /** A cor da marca toma a abertura, com a frase do tamanho de um rótulo. */
@@ -48,7 +49,10 @@ export function LabelOpening({ title, photo, children, action }: OpeningProps) {
           }}
           fill={fillsOpening(photo)}
           eager
-          className="h-85 rounded-t-[11.25rem] md:h-120 lg:h-[min(47.7cqw,38.125rem)] lg:rounded-t-[12.5rem]"
+          className={cn(
+            "h-85 rounded-t-[11.25rem] md:h-120 lg:h-[min(47.7cqw,38.125rem)] lg:rounded-t-[12.5rem]",
+            growsWithScreen(photo.image),
+          )}
         />
       ) : null}
     </section>

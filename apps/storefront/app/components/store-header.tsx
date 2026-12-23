@@ -1,6 +1,6 @@
+import { headlineSize } from "@open-commerce/shared";
 import type { FocusEvent, KeyboardEvent } from "react";
 import { Link, NavLink, useLocation } from "react-router";
-import { headlineSize } from "@/lib/layout";
 import { hasContact } from "@/lib/purchase";
 import { storeName, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";

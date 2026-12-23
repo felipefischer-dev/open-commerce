@@ -1,8 +1,49 @@
+import { type StoreTheme, widestWord } from "@open-commerce/shared";
+import type { CSSProperties } from "react";
 import { mediaUrl } from "@/lib/api";
 import type { PreviewContent, PreviewProduct } from "@/lib/store-preview";
 import { cn } from "@/lib/utils";
 
 export const DISPLAY = "font-(family-name:--font-display) wrap-anywhere";
+
+/**
+ * Título com texto da loja: `className` traz o tamanho, e a letra diminui até a
+ * maior palavra caber na coluna, como na loja.
+ */
+export function PreviewTitle({
+  text,
+  theme,
+  column,
+  className,
+  textClassName,
+}: {
+  text: string;
+  theme: StoreTheme;
+  /** Largura da coluna, quando ela acompanha o texto e não se pode medir. */
+  column?: string;
+  className: string;
+  textClassName?: string;
+}) {
+  const style = {
+    "--word": widestWord(text, theme),
+    "--column": column,
+  } as CSSProperties;
+  return (
+    <p className={cn(DISPLAY, className)}>
+      <span className={cn("block", !column && "@container")}>
+        <span
+          style={style}
+          className={cn(
+            "block text-[max(0.625rem,min(1em,var(--column,100cqw)/var(--word)))]",
+            textClassName,
+          )}
+        >
+          {text}
+        </span>
+      </span>
+    </p>
+  );
+}
 
 export function PreviewHeader({
   content,
