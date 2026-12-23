@@ -54,6 +54,7 @@ export function OpeningSection({
         hint={`Deitada, com pelo menos ${STORE_COVER_MIN_WIDTH} pixels de largura. Mostre o produto em uso ou sendo feito. Sem ela, a loja abre com a foto do produto mais novo.`}
         image={image}
         photo={photo}
+        description={state.coverAlt}
         warning={
           image && image.width < STORE_COVER_MIN_WIDTH ? (
             <p className="flex gap-2">
@@ -72,7 +73,10 @@ export function OpeningSection({
           autoComplete="off"
           maxLength={STORE_PHOTO_ALT_MAX_LENGTH}
           value={state.coverAlt}
-          onChange={(event) => change({ coverAlt: event.target.value })}
+          onChange={(event) => {
+            change({ coverAlt: event.target.value });
+            photo.markChecked();
+          }}
           {...form.field("coverAlt")}
         />
       ) : null}

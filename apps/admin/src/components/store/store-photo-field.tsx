@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import type { StorePhoto } from "@/hooks/use-store-photo";
 import { mediaUrl } from "@/lib/api";
 import { canMoveFocus } from "@/lib/focus";
+import { photoMessage } from "@/lib/store-photos";
 import type { StoreImage } from "@/lib/types";
 
 /** Uma foto da própria loja. Cada mudança é salva na hora. */
@@ -15,6 +16,7 @@ export function StorePhotoField({
   hint,
   image,
   photo,
+  description = "",
   warning,
 }: {
   label: string;
@@ -23,6 +25,8 @@ export function StorePhotoField({
   hint: string;
   image: StoreImage | null;
   photo: StorePhoto;
+  /** Texto da descrição, nas fotos que têm uma. */
+  description?: string;
   warning?: ReactNode;
 }) {
   const hintId = useId();
@@ -107,7 +111,7 @@ export function StorePhotoField({
         ) : null}
       </div>
       <p role="status" className="text-sm font-medium empty:hidden">
-        {photo.status}
+        {photoMessage(photo, description)}
       </p>
       {photo.error ? (
         <p role="alert" className="text-sm text-destructive">

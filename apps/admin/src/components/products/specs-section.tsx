@@ -17,7 +17,7 @@ import {
   type SpecState,
 } from "@/lib/product-form";
 import { FIELD } from "@/lib/product-validation";
-import { normalizeText } from "@/lib/text";
+import { lineKey } from "@/lib/text";
 import { cn } from "@/lib/utils";
 
 const SECTION = "specs";
@@ -30,9 +30,9 @@ const SUGGESTIONS = [
 
 export function SpecsSection({ form }: { form: ProductFormApi }) {
   const { specs } = form.state;
-  const names = specs.map(({ name }) => normalizeText(name.trim()));
+  const names = specs.map(({ name }) => lineKey(name));
   const suggestions = SUGGESTIONS.filter(
-    ({ name }) => !names.includes(normalizeText(name)),
+    ({ name }) => !names.includes(lineKey(name)),
   );
   const hasRoom = specs.length < PRODUCT_MAX_SPECS;
 
