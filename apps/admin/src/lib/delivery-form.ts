@@ -177,9 +177,16 @@ export function needsPlace({
   return courier.enabled || courierArranged.enabled;
 }
 
-/** Nenhuma forma de entrega ligada: ninguém consegue fechar um pedido. */
-export function isAllOff(state: DeliveryFormState): boolean {
-  return !needsPlace(state) && !state.pickup.enabled && !state.carrier.enabled;
+/**
+ * Nenhuma forma de entrega para oferecer: ninguém consegue fechar um pedido.
+ * A combinada não aparece para quem compra se a loja está sem WhatsApp.
+ */
+export function hasNoDelivery(
+  { pickup, courier, courierArranged, carrier }: DeliveryFormState,
+  missingWhatsapp: boolean,
+): boolean {
+  const arranged = courierArranged.enabled && !missingWhatsapp;
+  return !pickup.enabled && !courier.enabled && !arranged && !carrier.enabled;
 }
 
 function parseDays(text: string): number | null {

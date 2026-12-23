@@ -50,6 +50,21 @@ test("a busca para no limite da API", () => {
   assert.equal(cleanSearch(`${"a".repeat(119)} b`), "a".repeat(119));
 });
 
+test("acha o número escrito como aparece na tela", () => {
+  for (const text of [
+    "1001",
+    "#1001",
+    "# 1001",
+    "Pedido 1001",
+    "pedido #1001",
+  ]) {
+    assert.equal(cleanSearch(text), "1001", text);
+  }
+  for (const text of ["Pedido", "#", "ana#1001", "ana1001@example.com"]) {
+    assert.equal(cleanSearch(text), text);
+  }
+});
+
 const counts: OrderPageData["counts"] = {
   [OrderStatus.AWAITING_PAYMENT]: 0,
   [OrderStatus.PAID]: 0,

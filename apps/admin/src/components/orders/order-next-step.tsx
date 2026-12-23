@@ -14,6 +14,7 @@ import {
 import { type Confirmation, ConfirmDialog } from "@/components/confirm-dialog";
 import { FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
+import { useLeaveGuard } from "@/hooks/use-leave-guard";
 import { ApiError, messageFrom } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import {
@@ -27,9 +28,12 @@ import {
 import type { Order } from "@/lib/types";
 import { useAdvanceOrder } from "@/queries/orders.queries";
 
+const CHANGED_ELSEWHERE =
+  "Este pedido mudou em outro lugar. A tela já mostra a situação atual.";
+
 /**
- * Depois de avançar, o botão vira o do passo seguinte no mesmo lugar: o segundo
- * clique de um clique duplo pularia uma etapa.
+ * Quando a situação muda, o botão vira o do passo seguinte no mesmo lugar: o
+ * segundo clique de um clique duplo pularia uma etapa.
  */
 const REPEAT_GUARD_MS = 800;
 
@@ -49,16 +53,18 @@ export function OrderNextStep({
 }: {
   order: Order;
   /** Lê o pedido de novo; falha se a API falhar. */
-  onReload: () => Promise<unknown>;
+  onReload: () => Promise<Order>;
 }) {
   const advance = useAdvanceOrder();
   const title = useRef<HTMLHeadingElement>(null);
   const acting = useRef(false);
-  const lastDone = useRef(0);
+  const lastChange = useRef(0);
   const [draft, setDraft] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
-  const [asking, setAsking] = useState<Confirmation | null>(null);
+  const [asking, setAsking] = useState<
+    (Confirmation & { from: OrderStatus }) | null
+  >(null);
 
   const { status } = order;
   const step = nextStep(status, order.delivery.method);
@@ -68,12 +74,30 @@ export function OrderNextStep({
   const isCorrection = showTracking && status === OrderStatus.SHIPPED;
   const unsavedTracking = isCorrection && trackingCode !== order.trackingCode;
 
+  const guard = useLeaveGuard({
+    edits: unsavedTracking,
+    descriptions: false,
+    uploading: false,
+  });
+  // Uma pergunta feita na situação antiga não vale mais: fecha.
+  const isOutdated = asking !== null && asking.from !== status;
+
+  useEffect(() => {
+    if (!isOutdated) return;
+    setAsking(null);
+    setNotice("");
+    setError(CHANGED_ELSEWHERE);
+    title.current?.focus();
+  }, [isOutdated]);
+
   // O botão usado some quando a situação nova não tem próximo passo.
   const lastStatus = useRef(status);
   const acted = useRef(false);
   useEffect(() => {
     if (lastStatus.current === status) return;
     lastStatus.current = status;
+    // Vale também para a leitura automática, que troca o botão sem um clique.
+    lastChange.current = Date.now();
     if (!acted.current) return;
     acted.current = false;
     if (document.activeElement === document.body) title.current?.focus();
@@ -92,12 +116,12 @@ export function OrderNextStep({
         to,
         ...(code === undefined ? {} : { trackingCode: code }),
       });
-      lastDone.current = Date.now();
       setDraft(null);
       setNotice(to === status ? "Código de rastreio salvo." : doneNotice(to));
     } catch (cause) {
       await explain(cause);
     } finally {
+      lastChange.current = Date.now();
       acting.current = false;
     }
   }
@@ -110,15 +134,16 @@ export function OrderNextStep({
       return;
     }
     try {
-      await onReload();
-      setError(`${cause.message} A tela já mostra a situação atual.`);
+      const current = await onReload();
+      // Se a situação é a mesma, o motivo é outro, e a API explica melhor.
+      setError(current.status === status ? cause.message : CHANGED_ELSEWHERE);
     } catch {
       setError(cause.message);
     }
   }
 
   function isRepeat(): boolean {
-    return acting.current || Date.now() - lastDone.current < REPEAT_GUARD_MS;
+    return acting.current || Date.now() - lastChange.current < REPEAT_GUARD_MS;
   }
 
   function goForward(): void {
@@ -129,6 +154,7 @@ export function OrderNextStep({
       return;
     }
     setAsking({
+      from: status,
       title: `Marcar o pedido ${order.number} como entregue?`,
       description: (
         <>
@@ -146,6 +172,7 @@ export function OrderNextStep({
   function askCancel(): void {
     if (isRepeat()) return;
     setAsking({
+      from: status,
       title: `Cancelar o pedido ${order.number}?`,
       description:
         "As unidades voltam ao estoque, e quem comprou não consegue mais pagar. Isso não pode ser desfeito.",
@@ -158,7 +185,7 @@ export function OrderNextStep({
 
   function saveTracking(event: FormEvent): void {
     event.preventDefault();
-    if (isRepeat()) return;
+    if (acting.current) return;
     if (unsavedTracking) {
       void send(status, trackingCode);
       return;
@@ -273,7 +300,16 @@ export function OrderNextStep({
       <p role="alert" className="text-destructive not-empty:mt-3">
         {error}
       </p>
-      <ConfirmDialog confirmation={asking} onClose={() => setAsking(null)} />
+      <ConfirmDialog
+        confirmation={isOutdated ? null : asking}
+        onClose={() => setAsking(null)}
+      />
+      <ConfirmDialog
+        confirmation={guard.confirmation}
+        onClose={(confirmed) => {
+          if (!confirmed) guard.stay();
+        }}
+      />
     </section>
   );
 }

@@ -62,6 +62,35 @@ test("depois do preparo, a retirada fica pronta e o resto é enviado", () => {
   }
 });
 
+test("cada situação explica o que fazer, em todas as entregas", () => {
+  const same: Partial<Record<OrderStatus, [string, RegExp]>> = {
+    [OrderStatus.AWAITING_PAYMENT]: ["Espere o pagamento", /não prepare/],
+    [OrderStatus.PAID]: ["Prepare o pedido", /pagamento foi confirmado/],
+    [OrderStatus.READY]: ["Entregue a quem vier buscar", /da retirada/],
+    [OrderStatus.SHIPPED]: ["Acompanhe a entrega", /quando o pedido chegar/],
+    [OrderStatus.DELIVERED]: ["Pedido entregue", /Não falta nada/],
+    [OrderStatus.CANCELED]: ["Pedido cancelado", /motivo/],
+  };
+  const preparing: Record<DeliveryMethod, [string, RegExp]> = {
+    [PICKUP]: ["Separe para a retirada", /já puder buscar/],
+    [COURIER]: ["Envie o pedido", /sair da loja/],
+    [COURIER_ARRANGED]: ["Envie o pedido", /sair da loja/],
+    [CARRIER]: ["Envie o pedido", /sair da loja/],
+  };
+  for (const status of Object.values(OrderStatus)) {
+    for (const method of METHODS) {
+      const [title, text] = same[status] ?? preparing[method];
+      const shown = guidance({
+        status,
+        cancelReason: null,
+        delivery: delivery(method),
+      });
+      assert.equal(shown.title, title, `${status} ${method}`);
+      assert.match(shown.text, text, `${status} ${method}`);
+    }
+  }
+});
+
 test("o pedido cancelado diz o motivo", () => {
   const textFor = (cancelReason: OrderCancelReason | null) =>
     guidance({

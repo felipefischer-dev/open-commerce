@@ -1,9 +1,11 @@
+import type { OrderStatus } from "@open-commerce/shared";
 import { useEffect, useRef } from "react";
 import { Link, useLocation } from "react-router";
 import { LoadError } from "@/components/load-error";
 import { OrderFilters } from "@/components/orders/order-filters";
 import { OrderPagination } from "@/components/orders/order-pagination";
 import { OrderRow } from "@/components/orders/order-row";
+import { RefreshError } from "@/components/refresh-error";
 import { Button } from "@/components/ui/button";
 import { useOrderFilter } from "@/hooks/use-order-filter";
 import { OrderListState, orderListState } from "@/lib/order-filter";
@@ -48,7 +50,7 @@ function NeverSold() {
 
 export function OrdersPage() {
   const filter = useOrderFilter();
-  const { search } = useLocation();
+  const { search: listSearch } = useLocation();
   const { data, error, refetch, isPlaceholderData } = useOrders({
     variables: filter.query,
   });
@@ -61,10 +63,21 @@ export function OrdersPage() {
 
   // A página nova começa do alto da lista, com o foco junto.
   useEffect(() => {
-    if (!moved.current || isPlaceholderData || !data) return;
+    if (!moved.current || isPlaceholderData || !(data || error)) return;
     moved.current = false;
-    status.current?.focus();
-  }, [isPlaceholderData, data]);
+    if (data) status.current?.focus();
+  }, [isPlaceholderData, data, error]);
+
+  // Quem voltou aos filtros não quer mais o foco na lista.
+  function search(text: string): void {
+    moved.current = false;
+    filter.search(text);
+  }
+
+  function filterBy(status: OrderStatus | null): void {
+    moved.current = false;
+    filter.filterBy(status);
+  }
 
   /** O botão some com os filtros: o foco vai para o resultado. */
   function clear(): void {
@@ -87,8 +100,8 @@ export function OrdersPage() {
           text={filter.text}
           status={filter.query.status}
           counts={data?.counts}
-          onSearch={filter.search}
-          onFilter={filter.filterBy}
+          onSearch={search}
+          onFilter={filterBy}
         />
       )}
       {error && !data ? (
@@ -104,19 +117,10 @@ export function OrdersPage() {
         </p>
       )}
       {error && data ? (
-        <div
-          role="alert"
-          className="mt-2 flex flex-wrap items-center gap-x-4 text-sm text-destructive"
-        >
-          <p>Não foi possível atualizar. A lista pode estar desatualizada.</p>
-          <Button
-            variant="outline"
-            className="h-11 bg-card text-foreground"
-            onClick={() => refetch()}
-          >
-            Tentar de novo
-          </Button>
-        </div>
+        <RefreshError
+          consequence="A lista pode estar desatualizada."
+          onRetry={() => refetch()}
+        />
       ) : null}
       {state === OrderListState.NO_RESULTS ? (
         <Button variant="outline" className="mt-4 h-11" onClick={clear}>
@@ -143,7 +147,7 @@ export function OrdersPage() {
           <ul className="mt-2 divide-y rounded-lg border bg-card">
             {data.items.map((order) => (
               <li key={order.id}>
-                <OrderRow order={order} search={search} />
+                <OrderRow order={order} search={listSearch} />
               </li>
             ))}
           </ul>

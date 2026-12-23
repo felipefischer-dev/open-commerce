@@ -6,6 +6,7 @@ import { OrderDetails } from "@/components/orders/order-details";
 import { OrderItems } from "@/components/orders/order-items";
 import { OrderNextStep } from "@/components/orders/order-next-step";
 import { OrderStatusBadge } from "@/components/orders/order-status-badge";
+import { RefreshError } from "@/components/refresh-error";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
@@ -55,10 +56,19 @@ export function OrderPage() {
             Feito em {formatDateTime(order.createdAt)}
           </p>
         </div>
+        {error ? (
+          <RefreshError
+            consequence="Este pedido pode estar desatualizado."
+            onRetry={() => refetch()}
+          />
+        ) : null}
         <OrderNextStep
           key={order.id}
           order={order}
-          onReload={() => refetch({ throwOnError: true })}
+          onReload={async () => {
+            const { data } = await refetch({ throwOnError: true });
+            return data ?? order;
+          }}
         />
         <div className="mt-8 grid items-start gap-8 md:grid-cols-[minmax(0,1fr)_19rem]">
           <OrderItems order={order} />

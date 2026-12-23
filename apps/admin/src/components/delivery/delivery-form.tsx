@@ -9,7 +9,7 @@ import { useDeliveryForm } from "@/hooks/use-delivery-form";
 import { useLeaveGuard } from "@/hooks/use-leave-guard";
 import { useSaveFocus } from "@/hooks/use-save-focus";
 import { ApiError, messageFrom } from "@/lib/api";
-import { isAllOff, toPayload } from "@/lib/delivery-form";
+import { hasNoDelivery, toPayload } from "@/lib/delivery-form";
 import type { DeliverySettings } from "@/lib/types";
 import { useSaveDeliverySettings } from "@/queries/delivery-settings.queries";
 import { useStore } from "@/queries/store.queries";
@@ -25,6 +25,7 @@ export function DeliveryForm({
   const formId = useId();
   const form = useDeliveryForm(settings);
   const { data: store } = useStore();
+  const missingWhatsapp = store?.whatsapp === "";
   const guard = useLeaveGuard({
     edits: form.dirty,
     descriptions: false,
@@ -85,19 +86,16 @@ export function DeliveryForm({
     <>
       <form id={formId} noValidate onSubmit={submit} className="mt-6">
         <fieldset disabled={save.isPending} className="contents">
-          {isAllOff(form.state) ? (
+          {hasNoDelivery(form.state, missingWhatsapp) ? (
             <p className="mb-6 rounded-md border border-input bg-card p-4 text-sm">
-              Nenhuma forma de entrega está ligada. Sem pelo menos uma, ninguém
-              consegue fechar um pedido pelo site.
+              Nenhuma forma de entrega aparece para quem compra. Sem pelo menos
+              uma, ninguém consegue fechar um pedido pelo site.
             </p>
           ) : null}
           <PickupSection form={form} />
           <PlaceSection form={form} />
           <CourierSection form={form} />
-          <ArrangedSection
-            form={form}
-            missingWhatsapp={store?.whatsapp === ""}
-          />
+          <ArrangedSection form={form} missingWhatsapp={missingWhatsapp} />
         </fieldset>
       </form>
       <SaveBar

@@ -6,7 +6,7 @@ import {
   type DeliveryFormState,
   FIELD,
   fromSettings,
-  isAllOff,
+  hasNoDelivery,
   moveTier,
   patchTier,
   removeTier,
@@ -106,8 +106,23 @@ test("tira os espaços das pontas ao salvar", () => {
 
 test("tudo desligado e vazio pode ser salvo", () => {
   assert.deepEqual(errorsOf(nothing), []);
-  assert.equal(isAllOff(nothing), true);
-  assert.equal(isAllOff(form), false);
+});
+
+test("avisa quando não há entrega para oferecer", () => {
+  assert.equal(hasNoDelivery(nothing, false), true);
+  assert.equal(hasNoDelivery(form, true), false);
+  const arranged = {
+    ...nothing,
+    courierArranged: { enabled: true, instructions: "" },
+  };
+  assert.equal(hasNoDelivery(arranged, false), false);
+  assert.equal(hasNoDelivery(arranged, true), true);
+  for (const on of [
+    { ...arranged, pickup: { ...nothing.pickup, enabled: true } },
+    { ...arranged, courier: { enabled: true, tiers: [] } },
+  ]) {
+    assert.equal(hasNoDelivery(on, true), false);
+  }
 });
 
 test("ligar uma entrega exige os dados dela, na ordem da tela", () => {

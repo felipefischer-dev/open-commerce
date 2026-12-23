@@ -10,14 +10,18 @@ export interface OrderQuery {
   page: number;
 }
 
-/** A API recusa caracteres de controle, que vêm de um texto colado. */
+/**
+ * A API recusa caracteres de controle, que vêm de um texto colado, e acha o
+ * número só pelos dígitos: "Pedido #1001" vira "1001".
+ */
 export function cleanSearch(text: string): string {
-  return text
+  const clean = text
     .replace(/[\t\r\n]+/g, " ")
     .replace(/\p{Cc}/gu, "")
     .trim()
     .slice(0, SEARCH_MAX_LENGTH)
     .trim();
+  return /^(?:pedido\s*)?#?\s*(\d+)$/i.exec(clean)?.[1] ?? clean;
 }
 
 export function parseStatus(text: string | null): OrderStatus | null {

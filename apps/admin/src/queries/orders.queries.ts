@@ -12,7 +12,7 @@ import {
 
 const REFRESH_MS = 60_000;
 
-/** Com a aba escondida, o intervalo para; ao voltar, a lista atualiza na hora. */
+/** Com a aba escondida, o intervalo para; ao voltar, a leitura é na hora. */
 export const useOrders = createQuery<OrderPageData, OrderQuery>({
   queryKey: ["orders", "list"],
   fetcher: (query) => OrdersRequests.listOrders(query),
@@ -24,6 +24,8 @@ export const useOrders = createQuery<OrderPageData, OrderQuery>({
 export const useOrder = createQuery<Order, string>({
   queryKey: ["orders", "detail"],
   fetcher: (id) => OrdersRequests.readOrder(id),
+  refetchInterval: REFRESH_MS,
+  refetchOnWindowFocus: true,
 });
 
 export const useAdvanceOrder = createMutation({
