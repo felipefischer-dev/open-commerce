@@ -76,6 +76,18 @@ export class ProductPackage {
   public lengthCm!: number;
 }
 
+/** Unidades que já saíram do estoque para um pedido ainda em aberto. */
+export class StockReservation {
+  @prop({ type: () => String, required: true })
+  public orderId!: string;
+
+  @prop({ type: () => String, required: true })
+  public variantId!: string;
+
+  @prop({ type: () => Number, required: true })
+  public quantity!: number;
+}
+
 @index({ slug: 1 }, { unique: true })
 @index({ updatedAt: -1, _id: -1 })
 @index({ status: 1, createdAt: -1, _id: -1 })
@@ -135,9 +147,13 @@ export class Product extends TimeStamps {
   @prop({ type: () => [ProductImage], default: [] })
   public images!: ProductImage[];
 
-  /** Sobe a cada gravação do formulário; as fotos não mexem nela. */
+  /** Sobe a cada gravação do formulário ou venda; as fotos não mexem nela. */
   @prop({ type: () => Number, required: true, default: 0 })
   public revision!: number;
+
+  /** Produtos antigos não têm o campo, e nenhuma resposta da API o mostra. */
+  @prop({ type: () => [StockReservation], _id: false, default: [] })
+  public reservations!: StockReservation[];
 }
 
 export const ProductModel = getModelForClass(Product);

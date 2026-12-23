@@ -43,6 +43,13 @@ const envSchema = z.object({
   R2_ACCESS_KEY_ID: optionalEnvString,
   R2_SECRET_ACCESS_KEY: optionalEnvString,
   R2_ENDPOINT: optionalEnvString.pipe(z.url("R2_ENDPOINT inválida").optional()),
+  MERCADO_PAGO_ACCESS_TOKEN: optionalEnvString,
+  MERCADO_PAGO_WEBHOOK_SECRET: optionalEnvString,
+  STORE_URL: optionalEnvString
+    .pipe(
+      z.url({ protocol: /^https?$/, error: "STORE_URL inválida" }).optional(),
+    )
+    .transform((value) => value?.replace(/\/+$/, "")),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -93,3 +100,34 @@ function loadStorageConfig(): StorageConfig | null {
 
 /** `null` quando o R2 não foi configurado: só o envio de fotos fica desligado. */
 export const storageConfig = loadStorageConfig();
+
+export interface PaymentConfig {
+  accessToken: string;
+  webhookSecret: string;
+  /** Endereço público da loja, sem barra no fim. */
+  storeUrl: string;
+}
+
+function loadPaymentConfig(): PaymentConfig | null {
+  const accessToken = env.MERCADO_PAGO_ACCESS_TOKEN;
+  const webhookSecret = env.MERCADO_PAGO_WEBHOOK_SECRET;
+  const storeUrl = env.STORE_URL;
+
+  // Só o endereço da loja, sem as chaves, é uma configuração válida.
+  if (!accessToken && !webhookSecret) return null;
+  if (!accessToken || !webhookSecret || !storeUrl) {
+    const missing = Object.entries({
+      MERCADO_PAGO_ACCESS_TOKEN: accessToken,
+      MERCADO_PAGO_WEBHOOK_SECRET: webhookSecret,
+      STORE_URL: storeUrl,
+    }).flatMap(([name, value]) => (value ? [] : [name]));
+    throw new Error(
+      `Configuração do Mercado Pago incompleta no arquivo .env. Falta: ${missing.join(", ")}. Preencha as três variáveis ou deixe as duas chaves em branco.`,
+    );
+  }
+
+  return { accessToken, webhookSecret, storeUrl };
+}
+
+/** `null` quando o Mercado Pago não foi configurado: a loja não fecha pedidos. */
+export const paymentConfig = loadPaymentConfig();
