@@ -1,5 +1,7 @@
+import { isValidEmail } from "@open-commerce/shared";
 import { createTransport } from "nodemailer";
 import type { MailConfig } from "../infra/env.js";
+import { httpError } from "../utils/errors.js";
 
 export interface MailMessage {
   /** Nome que aparece como remetente; o endereço é o da configuração. */
@@ -39,6 +41,8 @@ export function createMailer(
   });
 
   return async function send({ senderName, to, subject, text, html }) {
+    // O nodemailer aceita vírgula e espaço no endereço.
+    if (!isValidEmail(to)) throw httpError(400, "Endereço de e-mail inválido.");
     await transport.sendMail({
       // Como objeto, o endereço não é interpretado como uma lista.
       from: { name: toSingleLine(senderName), address: config.from },
