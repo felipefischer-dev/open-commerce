@@ -1,6 +1,7 @@
 import {
   CartItemStatus,
   DeliveryMethod,
+  OrderStatus,
   ProductAvailability,
   STORE_THEME_COLORS,
   StoreTheme,
@@ -12,6 +13,7 @@ import type {
   CatalogProduct,
   CheckoutQuote,
   DeliveryOption,
+  Order,
   QuotedItem,
   Store,
   Testimonial,
@@ -180,6 +182,60 @@ export function quoteOf(
     productionDays: 3,
     deliveryOptions: [],
     carrierFailed: false,
+    ...fields,
+  };
+}
+
+export const TOKEN = "abcdefghijklmnopqrstuvwxyz_ABCDEFGHIJ-01234";
+/** Uma hora depois do pedido de `orderOf`. */
+export const EXPIRES_AT = "2026-03-10T16:00:00.000Z";
+
+/** Pedido 1001, de 12:00 em Brasília, esperando o pagamento. */
+export function orderOf(fields: Partial<Order> = {}): Order {
+  return {
+    number: 1001,
+    status: OrderStatus.AWAITING_PAYMENT,
+    cancelReason: null,
+    createdAt: "2026-03-10T15:00:00.000Z",
+    expiresAt: EXPIRES_AT,
+    items: [
+      {
+        slug: "produto-1",
+        name: "Produto 1",
+        variantLabel: "Cor: Azul",
+        thumbUrl: null,
+        quantity: 2,
+        unitPriceCents: 5990,
+      },
+    ],
+    subtotalCents: 11980,
+    deliveryCents: 2748,
+    totalCents: 14728,
+    delivery: {
+      method: DeliveryMethod.CARRIER,
+      name: "Correios PAC",
+      description: "",
+      days: 7,
+    },
+    productionDays: 3,
+    address: {
+      postalCode: "80010000",
+      street: "Rua XV de Novembro",
+      number: "1505",
+      complement: "Apto 82",
+      district: "Centro",
+      city: "Curitiba",
+      state: "PR",
+    },
+    trackingCode: "",
+    paymentUrl: null,
+    refunded: false,
+    history: [
+      {
+        status: OrderStatus.AWAITING_PAYMENT,
+        at: "2026-03-10T15:00:00.000Z",
+      },
+    ],
     ...fields,
   };
 }

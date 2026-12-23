@@ -1,8 +1,5 @@
 # Instalar a sua loja
 
-> Comprar pelo site ainda depende das páginas de carrinho e pagamento, que estão em
-> desenvolvimento. O resto deste guia já vale.
-
 Este guia leva a loja do zero até o ar, em um servidor seu. Você vai digitar comandos em um
 terminal, copiando daqui. Não é preciso programar, mas é preciso ter calma e ler as mensagens. Se
 preferir, peça a alguém com experiência em servidores: com este guia, a pessoa tem tudo de que
@@ -223,10 +220,11 @@ As fotos ficam no Cloudflare R2. Siga [Fotos no Cloudflare R2](../README.md#foto
 
 ## Compra de teste
 
-Só é possível quando as páginas de carrinho e pagamento estiverem prontas. Com as chaves de produção,
-**a cobrança é de verdade**. Use um produto barato:
+Faça uma antes de divulgar a loja. Com as chaves de produção, **a cobrança é de verdade**. Use um
+produto barato:
 
-1. Compre pela loja, como um cliente faria, e pague.
+1. Na loja, ponha o produto no carrinho, use **Fazer pedido e pagar** e pague no Mercado Pago. Guarde
+   o link da página do pedido: ela mostra **Pagamento confirmado** quando o aviso chega.
 2. No painel, abra **Pedidos**. O pedido precisa aparecer como **Pago** em alguns minutos.
 3. Abra o pedido e use **Cancelar e devolver o dinheiro**.
 4. Confira no Mercado Pago se a devolução apareceu. O número do pagamento está na página do pedido.

@@ -8,7 +8,9 @@ import {
   Scripts,
   ScrollRestoration,
   type ShouldRevalidateFunctionArgs,
+  useLocation,
 } from "react-router";
+import { OrderUnavailable } from "@/components/order-unavailable";
 import { PageTitle } from "@/components/page-title";
 import { StoreFooter } from "@/components/store-footer";
 import { StoreHeader } from "@/components/store-header";
@@ -113,6 +115,18 @@ export default function Root() {
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const notFound = isRouteErrorResponse(error) && error.status === 404;
+  const { pathname } = useLocation();
+
+  // Com a API fora, nem a loja abre, e o erro chega aqui antes do pedido.
+  const isOrder = pathname.startsWith("/pedido/");
+  if (!notFound && isOrder) {
+    return (
+      <Shell>
+        <title>Pedido</title>
+        <OrderUnavailable />
+      </Shell>
+    );
+  }
 
   return (
     <Shell>
@@ -122,9 +136,11 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
       />
       <div className="px-(--gutter) pt-4 label:pt-8">
         <p className="max-w-prose text-lg text-muted-foreground">
-          {notFound
-            ? "O endereço pode ter mudado, ou o produto saiu da loja."
-            : "Atualize a página em alguns instantes."}
+          {!notFound
+            ? "Atualize a página em alguns instantes."
+            : isOrder
+              ? "Confira se o link do pedido está completo, como você recebeu."
+              : "O endereço pode ter mudado, ou o produto saiu da loja."}
         </p>
         {/* Página inteira: depois de um erro, a navegação interna pode falhar. */}
         <a href="/produtos" className="mt-7 btn">

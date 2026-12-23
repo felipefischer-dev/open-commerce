@@ -4,19 +4,20 @@ Loja virtual de código aberto para o Brasil, que você instala no seu próprio 
 
 Para colocar a sua loja no ar, siga o [guia de instalação](docs/instalacao.md).
 
-> **Em desenvolvimento.** O painel cadastra os produtos e os dados da loja, e a loja mostra o
-> catálogo com o tema, as cores, as fotos e os textos que você escolher. Ainda não há carrinho
-> nem pagamento: o botão do produto leva ao WhatsApp ou ao e-mail da loja.
+> **Em desenvolvimento.** A loja já vende: tem carrinho, entrega, pagamento e acompanhamento do
+> pedido. O pagamento e o frete só foram testados com simulações, ainda não com contas reais do
+> Mercado Pago e do Melhor Envio. Antes de divulgar a sua loja, faça uma
+> [compra de teste](docs/instalacao.md#compra-de-teste).
 
 ## Plano da primeira versão
 
 - [x] Monorepo, login do painel, CI e deploy
 - [x] Produtos com variações, imagens e estoque
 - [x] Loja com três temas e cores personalizáveis
-- [ ] Carrinho, pedidos, retirada e entrega por motoboy
-- [ ] Mercado Pago, com Pix e cartão
-- [ ] Frete pelo Melhor Envio
-- [ ] E-mails de pedido e guia de instalação
+- [x] Carrinho, pedidos, retirada e entrega por motoboy
+- [x] Mercado Pago, com Pix e cartão
+- [x] Frete pelo Melhor Envio
+- [x] E-mails de pedido e guia de instalação
 
 Cada instalação atende uma loja.
 

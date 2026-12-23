@@ -1,4 +1,7 @@
 const GENERIC = "Não deu certo agora. Tente de novo em instantes.";
+/** Verdade por causa da chave do pedido, que muda junto com os dados. */
+export const UNCERTAIN_ORDER =
+  "A resposta da loja não chegou, e o pedido pode ter sido criado. Tente de novo sem mudar os dados: isso não cria um segundo pedido.";
 
 /** Erro cujo texto pode aparecer na tela. */
 export class ShopperError extends Error {

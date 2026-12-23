@@ -23,7 +23,7 @@ export function Retry({ onClick }: { onClick: () => void }) {
   );
 }
 
-function place({ postalCode, city, state }: Destination): string {
+export function place({ postalCode, city, state }: Destination): string {
   return `${formatPostalCode(postalCode)}, ${city}, ${state}`;
 }
 
@@ -56,7 +56,7 @@ function Options({
   );
 }
 
-function NoDelivery({
+export function NoDelivery({
   destination,
   message,
 }: {

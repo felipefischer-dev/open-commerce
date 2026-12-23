@@ -1,6 +1,8 @@
 import type {
   CartItemStatus,
   DeliveryMethod,
+  OrderCancelReason,
+  OrderStatus,
   ProductAvailability,
   StoreColors,
   StoreTheme,
@@ -179,4 +181,73 @@ export interface PostalAddress {
   district: string;
   city: string;
   state: string;
+}
+
+export interface OrderAddress extends Destination {
+  street: string;
+  number: string;
+  complement: string;
+  district: string;
+}
+
+export interface OrderInput {
+  idempotencyKey: string;
+  /** Com o preço que a pessoa viu: a API recusa se mudou. */
+  items: (CartItem & { unitPriceCents: number })[];
+  customer: {
+    name: string;
+    email: string;
+    phone: string;
+    /** Vazio quando a entrega não precisa. */
+    document: string;
+  };
+  deliveryOptionId: string;
+  deliveryPriceCents: number | null;
+  /** null: retirada. */
+  address: OrderAddress | null;
+  note: string;
+}
+
+export interface PlacedOrder {
+  token: string;
+  number: number;
+  /** null: a página de pagamento não abriu, e o pedido vale assim mesmo. */
+  paymentUrl: string | null;
+}
+
+export interface OrderItem {
+  name: string;
+  variantLabel: string;
+  thumbUrl: string | null;
+  quantity: number;
+  unitPriceCents: number;
+}
+
+export interface Order {
+  number: number;
+  status: OrderStatus;
+  cancelReason: OrderCancelReason | null;
+  createdAt: string;
+  /** Só enquanto espera o pagamento. */
+  expiresAt: string | null;
+  items: (OrderItem & { slug: string })[];
+  subtotalCents: number;
+  /** null: combinada com a loja, fora do total. */
+  deliveryCents: number | null;
+  totalCents: number;
+  delivery: Pick<DeliveryOption, "method" | "name" | "description" | "days">;
+  productionDays: number;
+  address: OrderAddress | null;
+  trackingCode: string;
+  paymentUrl: string | null;
+  /** O dinheiro foi devolvido. */
+  refunded: boolean;
+  history: { status: OrderStatus; at: string }[];
+}
+
+/** O pedido com a hora do servidor: o relógio do aparelho pode estar errado. */
+export interface OrderReading {
+  /** null: não deu para ler agora. */
+  order: Order | null;
+  now: number;
 }
