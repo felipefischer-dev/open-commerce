@@ -1,6 +1,8 @@
 import type {
   ProductAvailability,
   ProductStatus,
+  StoreColors,
+  StoreTheme,
   UserRole,
 } from "@open-commerce/shared";
 
@@ -77,4 +79,19 @@ export interface ProductSummary {
   activeVariantCount: number;
   thumbUrl: string | null;
   updatedAt: string;
+}
+
+export interface Store {
+  /** Vazio até a primeira gravação. */
+  name: string;
+  theme: StoreTheme;
+  colors: StoreColors;
+  /** CPF ou CNPJ, sem pontuação. */
+  document: string;
+  address: string;
+  email: string;
+  /** DDD e número, só dígitos. */
+  whatsapp: string;
+  returnPolicy: string;
+  revision: number;
 }

@@ -1,7 +1,7 @@
 import { PRODUCT_STATUS_LABELS, ProductStatus } from "@open-commerce/shared";
 import { TriangleAlert } from "lucide-react";
-import { FormSection } from "@/components/products/form-section";
-import { RadioCards } from "@/components/products/radio-cards";
+import { FormSection } from "@/components/form-section";
+import { RadioCards } from "@/components/radio-cards";
 import type { ProductFormApi } from "@/hooks/use-product-form";
 import { isPackageEmpty } from "@/lib/product-form";
 

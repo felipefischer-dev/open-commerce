@@ -1,5 +1,8 @@
 @import "tailwindcss";
 @import "@fontsource-variable/instrument-sans";
+/* Só para a prévia da loja. O navegador baixa quando o tema aparece. */
+@import "@fontsource-variable/newsreader";
+@import "@fontsource-variable/bricolage-grotesque";
 
 @custom-variant dark (&:is(.dark *));
 

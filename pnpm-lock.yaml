@@ -203,7 +203,13 @@ importers:
 
   apps/admin:
     dependencies:
+      '@fontsource-variable/bricolage-grotesque':
+        specifier: 5.3.2
+        version: 5.3.2
       '@fontsource-variable/instrument-sans':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource-variable/newsreader':
         specifier: 5.3.1
         version: 5.3.1
       '@open-commerce/shared':
@@ -331,15 +337,27 @@ importers:
 
   apps/storefront:
     dependencies:
+      '@fontsource-variable/bricolage-grotesque':
+        specifier: 5.3.2
+        version: 5.3.2
       '@fontsource-variable/instrument-sans':
         specifier: 5.3.1
         version: 5.3.1
+      '@fontsource-variable/newsreader':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@open-commerce/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@react-router/node':
         specifier: 8.5.3
         version: 8.5.3(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@7.0.2)
       '@react-router/serve':
         specifier: 8.5.3
         version: 8.5.3(react-router@8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@7.0.2)
+      cn:
+        specifier: 0.5.2
+        version: 0.5.2
       isbot:
         specifier: 5.2.6
         version: 5.2.6
@@ -374,6 +392,9 @@ importers:
       tailwindcss:
         specifier: 4.3.5
         version: 4.3.5
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -386,6 +407,12 @@ importers:
       '@open-commerce/tsconfig':
         specifier: workspace:*
         version: link:../tsconfig
+      '@types/node':
+        specifier: 24.19.4
+        version: 24.19.4
+      tsx:
+        specifier: 4.23.15
+        version: 4.23.15
       typescript:
         specifier: 7.0.2
         version: 7.0.2
@@ -812,8 +839,14 @@ packages:
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
 
+  '@fontsource-variable/bricolage-grotesque@5.3.2':
+    resolution: {integrity: sha512-Q4zdPkiFwxUc4xSvYU5fUrmBErcyiB/Il1ovE91Esz5GG/IzVHRK5GJsYmc/TINqlWnoM8UVqJkpjP7x2awYIQ==}
+
   '@fontsource-variable/instrument-sans@5.3.1':
     resolution: {integrity: sha512-wzGCv+XcXpLmEGHols6perKNHgP9yzf4Qvrr2Q7z10wb2SxAHmYJDsVzXSGhBrabKMalfFHBC0zOIL6MiGkK9A==}
+
+  '@fontsource-variable/newsreader@5.3.1':
+    resolution: {integrity: sha512-4Q0C5ZKVhL2s6H89ZGsbqdSkA7mc4mcbjw1281TLggSU5ukNrCmF4Ut+4FQmirV/uXzqJ8bw68oe6xRs+tDf3A==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -4052,7 +4085,11 @@ snapshots:
 
   '@floating-ui/utils@0.2.13': {}
 
+  '@fontsource-variable/bricolage-grotesque@5.3.2': {}
+
   '@fontsource-variable/instrument-sans@5.3.1': {}
+
+  '@fontsource-variable/newsreader@5.3.1': {}
 
   '@img/colour@1.1.0': {}
 

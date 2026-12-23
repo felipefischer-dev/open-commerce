@@ -2,7 +2,7 @@ import { IMAGE_CONTENT_TYPES, PRODUCT_MAX_IMAGES } from "@open-commerce/shared";
 import { ImagePlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type Confirmation, ConfirmDialog } from "@/components/confirm-dialog";
-import { FormSection } from "@/components/products/form-section";
+import { FormSection } from "@/components/form-section";
 import { moveButtonId, PhotoCard } from "@/components/products/photo-card";
 import { Button } from "@/components/ui/button";
 import type { Photos } from "@/hooks/use-photos";

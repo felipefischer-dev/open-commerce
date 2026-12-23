@@ -4,9 +4,9 @@ import {
   ProductAvailability,
 } from "@open-commerce/shared";
 import { FormField } from "@/components/form-field";
-import { FormSection } from "@/components/products/form-section";
-import { RadioCards } from "@/components/products/radio-cards";
+import { FormSection } from "@/components/form-section";
 import { VariantList } from "@/components/products/variant-list";
+import { RadioCards } from "@/components/radio-cards";
 import type { ProductFormApi } from "@/hooks/use-product-form";
 import { patchVariant, setAvailability, variantKey } from "@/lib/product-form";
 import { combinationCount, FIELD } from "@/lib/product-validation";

@@ -36,3 +36,24 @@ export function matchesCombinations(
     received.has(combinationKey(combination)),
   );
 }
+
+export interface PriceRange {
+  minPriceCents: number;
+  maxPriceCents: number;
+}
+
+/** Menor e maior preço entre as variações ativas, ou o do produto, se nenhuma. */
+export function activePriceRange(product: {
+  priceCents: number;
+  variants: readonly { priceCents: number | null; active: boolean }[];
+}): PriceRange {
+  const active = product.variants.filter((variant) => variant.active);
+  const prices =
+    active.length > 0
+      ? active.map((variant) => variant.priceCents ?? product.priceCents)
+      : [product.priceCents];
+  return {
+    minPriceCents: Math.min(...prices),
+    maxPriceCents: Math.max(...prices),
+  };
+}

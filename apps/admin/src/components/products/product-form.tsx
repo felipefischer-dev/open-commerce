@@ -11,13 +11,13 @@ import {
   PhotosSection,
 } from "@/components/products/photos-section";
 import { SalesSection } from "@/components/products/sales-section";
-import { SaveBar } from "@/components/products/save-bar";
 import { StatusSection } from "@/components/products/status-section";
+import { SaveBar } from "@/components/save-bar";
 import { useLeaveGuard } from "@/hooks/use-leave-guard";
 import { noticeState, useNotice } from "@/hooks/use-notice";
 import { usePhotos } from "@/hooks/use-photos";
 import { useProductForm } from "@/hooks/use-product-form";
-import { useSessionExpired } from "@/hooks/use-session-expired";
+import { useSaveFocus } from "@/hooks/use-save-focus";
 import { ApiError, messageFrom } from "@/lib/api";
 import { commitDraft, toPayload } from "@/lib/product-form";
 import type { Product } from "@/lib/types";
@@ -45,7 +45,6 @@ export function ProductForm(props: ProductFormProps) {
     descriptions: photos.unsavedDescriptions,
     uploading: photos.uploading,
   });
-  const sessionExpired = useSessionExpired();
   const create = useCreateProduct();
   const update = useUpdateProduct();
   const [notice, setNotice] = useState<string | null>(null);
@@ -53,9 +52,8 @@ export function ProductForm(props: ProductFormProps) {
   const [reloading, setReloading] = useState<Confirmation | null>(null);
   // Uma trava síncrona: dois cliques seguidos chegam antes de `isPending`.
   const saving = useRef(false);
-  const lastFocus = useRef<Element | null>(null);
-  const saveButton = useRef<HTMLButtonElement>(null);
   const isPending = create.isPending || update.isPending;
+  const { saveButton, rememberFocus } = useSaveFocus(isPending);
   // Quem explica a sessão vencida é o diálogo; depois dele, basta salvar.
   const isSessionError = error instanceof ApiError && error.status === 401;
   const isStale = error instanceof ApiError && error.status === 409;
@@ -70,19 +68,6 @@ export function ProductForm(props: ProductFormProps) {
     heading?.scrollIntoView({ block: "start" });
   }, [arrival]);
 
-  // Os campos travam enquanto salva, e um campo travado perde o foco.
-  useEffect(() => {
-    if (isPending || sessionExpired || !lastFocus.current) return;
-    const previous = lastFocus.current;
-    lastFocus.current = null;
-    if (document.activeElement !== document.body) return;
-    if (previous instanceof HTMLElement && previous.isConnected) {
-      previous.focus({ preventScroll: true });
-      // Só rola se a barra, que cresce com o erro, tiver coberto o campo.
-      previous.scrollIntoView({ block: "nearest" });
-    } else saveButton.current?.focus({ preventScroll: true });
-  }, [isPending, sessionExpired]);
-
   function save(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
     if (saving.current) return;
@@ -95,7 +80,7 @@ export function ProductForm(props: ProductFormProps) {
     if (!submit(ready)) return;
 
     saving.current = true;
-    lastFocus.current = document.activeElement;
+    rememberFocus();
     const payload = toPayload(ready);
     const onError = (cause: unknown) => {
       setError(cause);
@@ -193,6 +178,7 @@ export function ProductForm(props: ProductFormProps) {
         onReload={
           isStale && props.product ? () => askReload(props.onReload) : null
         }
+        reloadLabel="Recarregar produto"
         buttonRef={saveButton}
       />
       <ConfirmDialog

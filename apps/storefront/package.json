@@ -10,12 +10,17 @@
     "dev": "react-router dev --port 5174",
     "build": "react-router build",
     "start": "react-router-serve ./build/server/index.js",
-    "typecheck": "react-router typegen && tsc -p tsconfig.json --noEmit"
+    "typecheck": "react-router typegen && tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test \"app/**/*.test.ts\""
   },
   "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "5.3.2",
     "@fontsource-variable/instrument-sans": "5.3.1",
+    "@fontsource-variable/newsreader": "5.3.1",
+    "@open-commerce/shared": "workspace:*",
     "@react-router/node": "8.5.3",
     "@react-router/serve": "8.5.3",
+    "cn": "0.5.2",
     "isbot": "5.2.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
@@ -29,6 +34,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "tailwindcss": "4.3.5",
+    "tsx": "4.23.15",
     "typescript": "7.0.2",
     "vite": "8.4.0"
   }

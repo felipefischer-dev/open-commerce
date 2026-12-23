@@ -1,9 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { bootstrap } from "fastify-decorators";
 import AuthController from "./services/auth/auth.controller.js";
+import CatalogController from "./services/catalog/catalog.controller.js";
 import HealthController from "./services/health/health.controller.js";
 import MediaController from "./services/media/media.controller.js";
 import ProductsController from "./services/products/products.controller.js";
+import StoreController from "./services/store/store.controller.js";
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(bootstrap, {
@@ -12,6 +14,8 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       AuthController,
       ProductsController,
       MediaController,
+      CatalogController,
+      StoreController,
     ],
   });
 }

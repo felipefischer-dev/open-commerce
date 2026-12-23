@@ -39,6 +39,7 @@ export function SaveBar({
   notice,
   error,
   onReload,
+  reloadLabel,
   buttonRef,
 }: {
   formId: string;
@@ -48,8 +49,9 @@ export function SaveBar({
   isDirty: boolean;
   notice: string | null;
   error: string | null;
-  /** Só quando o produto mudou em outro lugar. */
+  /** Só quando os dados mudaram em outro lugar. */
   onReload: (() => void) | null;
+  reloadLabel: string;
   buttonRef: Ref<HTMLButtonElement>;
 }) {
   const bar = useBarHeight();
@@ -73,7 +75,7 @@ export function SaveBar({
         </div>
         {onReload ? (
           <Button variant="outline" className="h-11" onClick={onReload}>
-            Recarregar produto
+            {reloadLabel}
           </Button>
         ) : null}
         {/* aria-disabled mantém o foco no botão enquanto salva. */}

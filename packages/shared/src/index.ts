@@ -1,3 +1,4 @@
+export { isHexColor } from "./color.js";
 export { formatCents } from "./money.js";
 export {
   IMAGE_CONTENT_TYPES,
@@ -14,6 +15,27 @@ export {
   ProductAvailability,
   ProductStatus,
 } from "./product.js";
+export {
+  formatDocument,
+  formatPhone,
+  isValidDocument,
+  isValidEmail,
+  isValidPhone,
+  normalizeDocument,
+  normalizePhone,
+  STORE_ADDRESS_MAX_LENGTH,
+  STORE_EMAIL_MAX_LENGTH,
+  STORE_NAME_MAX_LENGTH,
+  STORE_RETURN_POLICY_MAX_LENGTH,
+} from "./store.js";
+export {
+  STORE_THEME_COLORS,
+  STORE_THEME_LABELS,
+  type StoreColors,
+  StoreTheme,
+  storeStyle,
+  suggestPrimary,
+} from "./store-theme.js";
 export {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,

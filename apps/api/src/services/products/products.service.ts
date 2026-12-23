@@ -6,10 +6,10 @@ import {
   ProductModel,
   type ProductVariant,
 } from "../../models/product.model.js";
-import { httpError } from "../../utils/errors.js";
+import { httpError, isDuplicateKey } from "../../utils/errors.js";
 import { mediaKeys, mediaUrls } from "../../utils/media.js";
 import { slugify } from "../../utils/text.js";
-import { combinationKey } from "../../utils/variants.js";
+import { activePriceRange, combinationKey } from "../../utils/variants.js";
 import type {
   SaveProductInput,
   UpdateProductInput,
@@ -141,18 +141,13 @@ type SummaryLean = Pick<
 
 function toSummary(row: SummaryLean): ProductSummaryDto {
   const active = row.variants.filter((variant) => variant.active);
-  const prices =
-    active.length > 0
-      ? active.map((variant) => variant.priceCents ?? row.priceCents)
-      : [row.priceCents];
   const [cover] = row.images;
   return {
     id: String(row._id),
     name: row.name,
     status: row.status,
     availability: row.availability,
-    minPriceCents: Math.min(...prices),
-    maxPriceCents: Math.max(...prices),
+    ...activePriceRange(row),
     totalStock:
       row.availability === ProductAvailability.MADE_TO_ORDER
         ? null
@@ -200,18 +195,6 @@ function resolveVariants(
   });
 }
 
-function isSlugTaken(error: unknown): boolean {
-  if (typeof error !== "object" || error === null) return false;
-  if (!("code" in error) || error.code !== 11000) return false;
-  if (!("keyPattern" in error)) return false;
-  const { keyPattern } = error;
-  return (
-    typeof keyPattern === "object" &&
-    keyPattern !== null &&
-    "slug" in keyPattern
-  );
-}
-
 export async function list(): Promise<ProductSummaryDto[]> {
   const rows = await ProductModel.find()
     .select("-description")
@@ -245,7 +228,7 @@ export async function create(input: SaveProductInput): Promise<ProductDto> {
     try {
       return toProduct(await ProductModel.create({ ...input, variants, slug }));
     } catch (error) {
-      if (!isSlugTaken(error)) throw error;
+      if (!isDuplicateKey(error, "slug")) throw error;
     }
   }
 }
