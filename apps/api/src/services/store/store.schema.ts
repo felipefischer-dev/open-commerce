@@ -5,13 +5,22 @@ import {
   isValidPhone,
   normalizeDocument,
   normalizePhone,
+  STORE_ABOUT_MAX_LENGTH,
   STORE_ADDRESS_MAX_LENGTH,
   STORE_EMAIL_MAX_LENGTH,
+  STORE_INTRO_MAX_LENGTH,
+  STORE_LEGAL_NAME_MAX_LENGTH,
   STORE_NAME_MAX_LENGTH,
+  STORE_PAYMENT_INFO_MAX_LENGTH,
+  STORE_PHOTO_ALT_MAX_LENGTH,
   STORE_RETURN_POLICY_MAX_LENGTH,
+  STORE_SHIPPING_INFO_MAX_LENGTH,
+  STORE_TAGLINE_MAX_LENGTH,
+  StoreImageSlot,
   StoreTheme,
 } from "@open-commerce/shared";
 import { z } from "zod";
+import { toOneLine } from "../../utils/text.js";
 
 /** Texto que pode ficar em branco: a loja esconde a linha. */
 function optionalText(label: string, max: number) {
@@ -19,6 +28,10 @@ function optionalText(label: string, max: number) {
     .string(`Informe ${label}`)
     .trim()
     .max(max, `Use até ${max} caracteres em: ${label}`);
+}
+
+function lineOfText(label: string, max: number) {
+  return optionalText(label, max).overwrite(toOneLine);
 }
 
 function color(label: string) {
@@ -38,7 +51,7 @@ export const saveStoreSchema = z.object(
     theme: z.enum(StoreTheme, "Tema inválido"),
     colors: z.object(
       {
-        primary: color("a cor dos botões"),
+        primary: color("a cor da marca"),
         background: color("a cor de fundo"),
       },
       "Informe as cores da loja",
@@ -66,6 +79,36 @@ export const saveStoreSchema = z.object(
       "trocas e devoluções",
       STORE_RETURN_POLICY_MAX_LENGTH,
     ),
+    // Ausente mantém o que está salvo.
+    legalName: lineOfText(
+      "a razão social",
+      STORE_LEGAL_NAME_MAX_LENGTH,
+    ).optional(),
+    tagline: lineOfText(
+      "a frase de abertura",
+      STORE_TAGLINE_MAX_LENGTH,
+    ).optional(),
+    intro: optionalText("o texto de apoio", STORE_INTRO_MAX_LENGTH).optional(),
+    about: optionalText(
+      "a história da loja",
+      STORE_ABOUT_MAX_LENGTH,
+    ).optional(),
+    coverAlt: lineOfText(
+      "a descrição da foto de capa",
+      STORE_PHOTO_ALT_MAX_LENGTH,
+    ).optional(),
+    aboutPhotoAlt: lineOfText(
+      "a descrição da foto da história",
+      STORE_PHOTO_ALT_MAX_LENGTH,
+    ).optional(),
+    paymentInfo: lineOfText(
+      "o pagamento",
+      STORE_PAYMENT_INFO_MAX_LENGTH,
+    ).optional(),
+    shippingInfo: lineOfText(
+      "o frete",
+      STORE_SHIPPING_INFO_MAX_LENGTH,
+    ).optional(),
     /** A que veio na leitura. */
     revision: z.number(revisionMessage).int().min(0, revisionMessage),
   },
@@ -73,3 +116,7 @@ export const saveStoreSchema = z.object(
 );
 
 export type SaveStoreInput = z.infer<typeof saveStoreSchema>;
+
+export const storeImageParamsSchema = z.object({
+  slot: z.enum(StoreImageSlot, "Foto da loja inválida"),
+});

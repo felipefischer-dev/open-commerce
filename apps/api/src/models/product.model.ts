@@ -53,6 +53,15 @@ export class ProductImage {
   public alt!: string;
 }
 
+/** Linha da ficha técnica. */
+export class ProductSpec {
+  @prop({ type: () => String, required: true })
+  public name!: string;
+
+  @prop({ type: () => String, required: true })
+  public value!: string;
+}
+
 export class ProductPackage {
   @prop({ type: () => Number, required: true })
   public weightGrams!: number;
@@ -95,6 +104,13 @@ export class Product extends TimeStamps {
 
   @prop({ type: () => String, default: "" })
   public description!: string;
+
+  /** Uma linha, para a vitrine. */
+  @prop({ type: () => String, default: "" })
+  public summary!: string;
+
+  @prop({ type: () => [ProductSpec], _id: false, default: [] })
+  public specs!: ProductSpec[];
 
   @prop({
     type: () => String,

@@ -2,6 +2,7 @@ import {
   formatCents,
   PRODUCT_MAX_OPTION_VALUES,
   PRODUCT_MAX_OPTIONS,
+  PRODUCT_MAX_SPECS,
   PRODUCT_MAX_STOCK,
   ProductAvailability,
   ProductStatus,
@@ -40,10 +41,19 @@ export interface PackageState {
   lengthCm: string;
 }
 
+/** Uma linha da ficha. */
+export interface SpecState {
+  key: string;
+  name: string;
+  value: string;
+}
+
 /** O formulário como está na tela: números ficam no texto digitado. */
 export interface ProductFormState {
   name: string;
+  summary: string;
   description: string;
+  specs: SpecState[];
   price: string;
   status: ProductStatus;
   availability: ProductAvailability;
@@ -76,7 +86,9 @@ function newVariant(valueKeys: string[]): VariantState {
 export function emptyForm(): ProductFormState {
   return {
     name: "",
+    summary: "",
     description: "",
+    specs: [],
     price: "",
     status: ProductStatus.DRAFT,
     availability: ProductAvailability.IN_STOCK,
@@ -114,7 +126,13 @@ export function fromProduct(product: Product): ProductFormState {
   }));
   return {
     name: product.name,
+    summary: product.summary,
     description: product.description,
+    specs: product.specs.map(({ name, value }, index) => ({
+      key: `s${index}`,
+      name,
+      value,
+    })),
     price: formatCents(product.priceCents),
     status: product.status,
     availability: product.availability,
@@ -144,7 +162,11 @@ export function toPayload(state: ProductFormState): CreateProductPayload {
   const hasOptions = state.options.length > 0;
   return {
     name: state.name.trim(),
+    summary: state.summary.trim(),
     description: state.description.trim(),
+    specs: state.specs
+      .filter((spec) => !isSpecEmpty(spec))
+      .map(({ name, value }) => ({ name: name.trim(), value: value.trim() })),
     status: state.status,
     availability: state.availability,
     priceCents: parsePrice(state.price) ?? 0,
@@ -176,6 +198,40 @@ export function toPayload(state: ProductFormState): CreateProductPayload {
 
 export function isPackageEmpty(value: PackageState): boolean {
   return Object.values(value).every((text) => text.trim() === "");
+}
+
+/** Uma linha em branco não é erro: fica de fora do envio. */
+export function isSpecEmpty({ name, value }: SpecState): boolean {
+  return name.trim() === "" && value.trim() === "";
+}
+
+export function addSpec(
+  state: ProductFormState,
+  name: string,
+  key: string = newKey(),
+): ProductFormState {
+  if (state.specs.length >= PRODUCT_MAX_SPECS) return state;
+  return { ...state, specs: [...state.specs, { key, name, value: "" }] };
+}
+
+export function patchSpec(
+  state: ProductFormState,
+  key: string,
+  patch: Partial<Pick<SpecState, "name" | "value">>,
+): ProductFormState {
+  return {
+    ...state,
+    specs: state.specs.map((spec) =>
+      spec.key === key ? { ...spec, ...patch } : spec,
+    ),
+  };
+}
+
+export function removeSpec(
+  state: ProductFormState,
+  key: string,
+): ProductFormState {
+  return { ...state, specs: state.specs.filter((spec) => spec.key !== key) };
 }
 
 export function variantKey(variant: Pick<VariantState, "valueKeys">): string {

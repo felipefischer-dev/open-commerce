@@ -3,7 +3,11 @@ import { test } from "node:test";
 import { ProductAvailability } from "@open-commerce/shared";
 import { contactAction } from "./contact";
 import {
+  availabilityTag,
+  countLabel,
   deadlineLabel,
+  deadlineShort,
+  homeSpecs,
   orderMessage,
   priceLabel,
   summary,
@@ -39,6 +43,9 @@ const product: CatalogProduct = {
   ],
   variants,
   images: [],
+  summary: "",
+  specs: [],
+  related: [],
 };
 
 /** O Intl separa "R$" do valor com um espaço que não quebra. */
@@ -136,6 +143,38 @@ test("o prazo acompanha a forma de venda", () => {
     }),
     /encomenda.*até 3 dias\./,
   );
+});
+
+test("na lista, o prazo é curto e o esgotado vem antes", () => {
+  const { MADE_TO_ORDER, IN_STOCK } = ProductAvailability;
+  const made = {
+    availability: MADE_TO_ORDER,
+    productionDays: 20,
+    soldOut: false,
+  };
+  assert.equal(deadlineShort(made), "Sob encomenda, até 20 dias");
+  assert.equal(availabilityTag(made), "Sob encomenda");
+  const ready = { ...made, availability: IN_STOCK, productionDays: 1 };
+  assert.equal(deadlineShort(ready), "Pronta entrega, envio em até 1 dia");
+  assert.equal(availabilityTag(ready), null);
+  assert.equal(deadlineShort({ ...made, soldOut: true }), "Esgotado");
+  assert.equal(availabilityTag({ ...made, soldOut: true }), "Esgotado");
+});
+
+test("na página inicial, o prazo da ficha é um só: o calculado", () => {
+  const specs = [
+    { name: "Peso", value: "200 g" },
+    { name: "PRAZO ", value: "uma semana" },
+  ];
+  assert.deepEqual(homeSpecs({ ...product, specs, soldOut: false }), [
+    { name: "Peso", value: "200 g" },
+    { name: "Prazo", value: "Pronta entrega, envio no mesmo dia" },
+  ]);
+});
+
+test("conta os produtos no singular e no plural", () => {
+  assert.equal(countLabel(1), "1 produto");
+  assert.equal(countLabel(12), "12 produtos");
 });
 
 test("a mensagem leva a escolha e o preço", () => {

@@ -40,8 +40,7 @@ export function StatusSection({
         {published && !hasPhotos ? (
           <p className="flex gap-2 font-medium">
             <TriangleAlert aria-hidden className="mt-0.5 size-5 shrink-0" />
-            Este produto está sem fotos. Dá para publicar assim, mas quem compra
-            não vai ver como ele é.
+            Sem foto: não aparece na página inicial da loja.
           </p>
         ) : null}
         {isPackageEmpty(state.package) ? (

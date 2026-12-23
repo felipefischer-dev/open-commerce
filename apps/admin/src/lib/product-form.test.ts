@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ProductAvailability, ProductStatus } from "@open-commerce/shared";
+import {
+  PRODUCT_MAX_SPECS,
+  ProductAvailability,
+  ProductStatus,
+} from "@open-commerce/shared";
 import {
   addOption,
+  addSpec,
   addValue,
   commitDraft,
   emptyForm,
@@ -10,8 +15,10 @@ import {
   hasBulkStock,
   type ProductFormState,
   patchOption,
+  patchSpec,
   patchVariant,
   removeOption,
+  removeSpec,
   removeValue,
   renameValue,
   setAllStock,
@@ -28,7 +35,12 @@ const PRODUCT: Product = {
   id: "p1",
   slug: "camiseta",
   name: "Camiseta",
-  description: "Algodão",
+  summary: "Algodão penteado",
+  description: "Boa para o dia a dia",
+  specs: [
+    { name: "Medidas", value: "70 × 50 cm" },
+    { name: "Material", value: "Algodão" },
+  ],
   status: ProductStatus.PUBLISHED,
   availability: ProductAvailability.IN_STOCK,
   priceCents: 5990,
@@ -74,10 +86,12 @@ function withColour(): ProductFormState {
 }
 
 test("produto, formulário e envio dão a volta sem perder nada", () => {
-  const { name, description, status, availability, priceCents } = PRODUCT;
+  const { name, status, availability, priceCents } = PRODUCT;
   assert.deepEqual(toPayload(fromProduct(PRODUCT)), {
     name,
-    description,
+    summary: PRODUCT.summary,
+    description: PRODUCT.description,
+    specs: PRODUCT.specs,
     status,
     availability,
     priceCents,
@@ -281,4 +295,26 @@ test("estoque para todas: aplicar limpa o campo, e ele some sob encomenda", () =
     false,
   );
   assert.equal(hasBulkStock(emptyForm()), false);
+});
+
+test("a ficha vai aparada, na ordem da tela e sem as linhas em branco", () => {
+  let state = addSpec(emptyForm(), " Medidas ", "a");
+  state = patchSpec(state, "a", { value: " 44 cm " });
+  state = patchSpec(addSpec(state, "", "b"), "b", { value: "  " });
+  state = patchSpec(addSpec(state, "Peso", "c"), "c", { value: "980 g" });
+  assert.deepEqual(toPayload(state).specs, [
+    { name: "Medidas", value: "44 cm" },
+    { name: "Peso", value: "980 g" },
+  ]);
+  assert.deepEqual(toPayload(removeSpec(state, "a")).specs, [
+    { name: "Peso", value: "980 g" },
+  ]);
+});
+
+test("a ficha para no limite de linhas", () => {
+  let state = emptyForm();
+  for (let index = 0; index < PRODUCT_MAX_SPECS + 3; index += 1) {
+    state = addSpec(state, `Linha ${index}`);
+  }
+  assert.equal(state.specs.length, PRODUCT_MAX_SPECS);
 });

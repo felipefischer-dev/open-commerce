@@ -28,6 +28,10 @@ export const PRODUCT_MAX_IMAGES = 10;
 export const PRODUCT_MAX_PRICE_CENTS = 10_000_000;
 export const PRODUCT_MAX_STOCK = 100_000;
 export const PRODUCT_MAX_PRODUCTION_DAYS = 90;
+export const PRODUCT_SUMMARY_MAX_LENGTH = 80;
+export const PRODUCT_MAX_SPECS = 12;
+export const PRODUCT_SPEC_NAME_MAX_LENGTH = 40;
+export const PRODUCT_SPEC_VALUE_MAX_LENGTH = 200;
 export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 export const IMAGE_CONTENT_TYPES = [
   "image/jpeg",

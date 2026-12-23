@@ -158,7 +158,7 @@ export async function startShop({
       );
       const store = await api.send("PUT", "/store", {
         name: "Oficina",
-        theme: StoreTheme.ESSENTIAL,
+        theme: StoreTheme.SHOWCASE,
         colors: { primary: "#1e3a5f", background: "#ffffff" },
         document: "",
         address: "",

@@ -17,11 +17,53 @@ Design at 360px first, then widen. Most shoppers arrive from a link on a phone.
 - Images carry width and height, so nothing jumps while loading.
 - Respect `prefers-reduced-motion`.
 
+## Home composition
+
+Opening (photo, phrase, one button), products, story, how to buy, footer with the seller.
+4 to 6 sections. A bare product list is not a home page.
+
+- Every section disappears when its data is empty: no heading over nothing, no filler text.
+- The page still looks finished with only a store name and one product.
+
+## Few or bad photos
+
+- The grid adapts to 1, 2, 3, 4, 5 and 6+ items. On desktop it never leaves an orphan alone
+  on a row.
+- A photo far from the slot's ratio uses `contain` on a common tray. Never crop the product.
+- A photo narrower than `STORE_COVER_MIN_WIDTH` never opens the page.
+- A product without a photo stays off the home. In the list, its name set as type takes the
+  photo's place; never "Sem foto".
+- No colour filters over photos.
+
+## Scale
+
+| Element | Desktop | Mobile |
+| --- | --- | --- |
+| Opening title (display themes go larger) | 46–64px | 33–40px |
+| Section title | 28–40px | 24–30px |
+| Product page title | 28–36px | 24–30px |
+| Body | 16–18px | 16–18px |
+| Card name | 15–17px | 15–17px |
+| Space between sections | 72–112px | 48–72px |
+| Side margin | 40–56px | 16–20px |
+| Main button height | 48–58px | 48–58px |
+
+No text under 13px.
+
+## Themes
+
+Each theme differs in composition: what opens the page, how products are laid out, how the
+story appears. A change of font, radius and colour alone is not a theme. All themes show the
+same data and the same trust information.
+
 ## Product page, in this order on mobile
 
-Photo, name, price, variants, production time, shipping by CEP, buy button, description,
-returns and contact.
+Photo, name, summary, price, variants, production time, shipping by CEP, buy button,
+purchase information, description, spec sheet, "Outros produtos da loja".
 
+- Purchase information is one block right after the button: payment, shipping, right to
+  withdraw and seller.
+- Summary, spec sheet and other products disappear when empty.
 - Variants are buttons, not a `select`. Colour shows its name, not only a swatch.
 - An unavailable combination stays visible, marked as unavailable. Do not hide it.
 - Changing a variant updates price, photo, stock and URL.
@@ -59,3 +101,6 @@ conflict, the first three win.
 ## Check before finishing
 
 Screenshots at 360px and 1280px, in each state, plus one pass using only the keyboard.
+
+Repeat with 1, 3, 5 and 12 products, with bad photos (small, very tall, very wide) and with
+the optional fields empty. Demo screenshots use real photographs, never drawings.
