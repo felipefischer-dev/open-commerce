@@ -12,6 +12,7 @@ const LINKS = [
   { to: "/produtos", label: "Produtos", end: false },
   { to: "/entregas", label: "Entregas", end: true },
   { to: "/loja", label: "Loja", end: true },
+  { to: "/depoimentos", label: "Depoimentos", end: false },
   { to: "/conta", label: "Conta", end: true },
 ] as const;
 

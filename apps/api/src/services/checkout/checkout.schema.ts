@@ -15,8 +15,8 @@ import {
   postalCode,
   state,
 } from "../../utils/address-schema.js";
+import { objectId, text } from "../../utils/schema.js";
 import { hasDuplicates } from "../../utils/text.js";
-import { objectId, text } from "../products/products.schema.js";
 
 const quantityMessage = `Informe a quantidade entre 1 e ${CART_MAX_QUANTITY}`;
 

@@ -4,6 +4,7 @@ import { Photo } from "@/components/photo";
 import { ProductGrid } from "@/components/product-grid";
 import { PurchaseFacts } from "@/components/purchase-facts";
 import { SpecSheet } from "@/components/spec-sheet";
+import { Testimonials } from "@/components/testimonials";
 import { TileName, TypeTile } from "@/components/type-tile";
 import { openedLast } from "@/lib/home";
 import { homeSpecs, priceLabel } from "@/lib/product-texts";
@@ -102,7 +103,7 @@ function Story({ store }: { store: Store }) {
 }
 
 export function ShowcaseHome(props: HomeProps) {
-  const { store, view, items, total } = props;
+  const { store, view, items, total, testimonials } = props;
   const shown = openedLast(items.slice(0, MAX_ITEMS), [
     view.photo,
     view.second,
@@ -132,6 +133,7 @@ export function ShowcaseHome(props: HomeProps) {
         </section>
       ) : null}
       <Story store={store} />
+      <Testimonials testimonials={testimonials} />
     </>
   );
 }

@@ -8,8 +8,8 @@ import {
   postalCode,
   state,
 } from "../../utils/address-schema.js";
+import { objectId, text } from "../../utils/schema.js";
 import { hasDuplicates, normalizeText } from "../../utils/text.js";
-import { objectId, text } from "../products/products.schema.js";
 
 const INSTRUCTIONS_MAX_LENGTH = 300;
 const MAX_PRICE_CENTS = 1_000_000;

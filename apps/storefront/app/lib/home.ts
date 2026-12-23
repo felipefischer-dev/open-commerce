@@ -5,7 +5,7 @@ import {
   secondProduct,
 } from "@open-commerce/shared";
 import { storeName } from "./store";
-import type { CatalogItem, Store, StoreImage } from "./types";
+import type { CatalogItem, Store, StoreImage, Testimonial } from "./types";
 
 export interface OpeningPhoto {
   image: StoreImage;
@@ -53,6 +53,8 @@ export interface HomeData {
   items: CatalogItem[];
   /** Todos os produtos à venda, com ou sem foto. */
   total: number;
+  /** Na ordem da API, que sorteia a cada visita. */
+  testimonials: Testimonial[];
 }
 
 export interface HomeView {
@@ -68,7 +70,10 @@ export interface HomeView {
   action: { to: string; label: string } | null;
 }
 
-export function homeView(store: Store, { items, total }: HomeData): HomeView {
+export function homeView(
+  store: Store,
+  { items, total }: Pick<HomeData, "items" | "total">,
+): HomeView {
   const photo = opening(store, items);
   const [first] = items;
   const single = total === 1 && first ? first : null;

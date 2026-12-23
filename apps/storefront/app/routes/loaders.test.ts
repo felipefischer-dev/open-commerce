@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, mock, test } from "node:test";
 import { isNotFound, stubApi } from "@/testing/api-stub";
-import { bareStore, items } from "@/testing/fixtures";
+import { bareStore, items, testimonial } from "@/testing/fixtures";
 import type { Route as MediaRoute } from "./+types/media";
 import type { Route as ProductsRoute } from "./+types/products";
 import { loader as aboutLoader } from "./about";
@@ -20,9 +20,22 @@ function products(search: string) {
   return productsLoader({ request, params: {} } as ProductsRoute.LoaderArgs);
 }
 
-/** Responde diferente à lista completa e à lista só com foto. */
-function stubCatalog(withPhoto: number, all: number): string[] {
-  return stubApi((url) => {
+// Fora de ordem de propósito: quem ordena é a API.
+const TESTIMONIALS = ["2", "3", "1"].map((id) => testimonial(id));
+
+function isTestimonials(url: string): boolean {
+  return new URL(url).pathname === "/catalog/testimonials";
+}
+
+/** Responde diferente à lista completa, à lista só com foto e aos depoimentos. */
+function stubCatalog(
+  withPhoto: number,
+  all: number,
+  respondTestimonials: Parameters<typeof stubApi>[0] = () =>
+    Response.json(TESTIMONIALS),
+): string[] {
+  return stubApi((url, signal) => {
+    if (isTestimonials(url)) return respondTestimonials(url, signal);
     const count = url.includes("withPhoto=true") ? withPhoto : all;
     return Response.json({
       items: items(count),
@@ -54,6 +67,92 @@ test("sem nenhuma foto, a página inicial usa a lista normal", async () => {
 test("a página inicial leva no máximo oito produtos", async () => {
   stubCatalog(20, 20);
   assert.equal((await homeLoader()).items.length, 8);
+});
+
+test("a página inicial traz os depoimentos na ordem da API", async () => {
+  const log = mock.method(console, "error", () => {});
+  const urls = stubCatalog(3, 5);
+  assert.deepEqual((await homeLoader()).testimonials, TESTIMONIALS);
+  assert.equal(urls.length, 3);
+  assert.equal(log.mock.callCount(), 0);
+});
+
+const FAILURES: Record<string, () => Response | Promise<Response>> = {
+  "erro da API": () => new Response(null, { status: 500 }),
+  "endereço desconhecido": () => new Response(null, { status: 404 }),
+  "JSON inválido": () => new Response("<html>"),
+  "rede fora": () => Promise.reject(new TypeError("fetch failed")),
+};
+
+for (const [reason, respond] of Object.entries(FAILURES)) {
+  test(`depoimentos com falha (${reason}) não derrubam a página`, async () => {
+    const log = mock.method(console, "error", () => {});
+    stubCatalog(3, 5, respond);
+    const home = await homeLoader();
+    assert.deepEqual(home.testimonials, []);
+    assert.equal(home.items.length, 3);
+    assert.equal(home.total, 5);
+    assert.equal(log.mock.callCount(), 1);
+  });
+}
+
+test("depoimentos lentos são abandonados bem antes dos produtos", async (t) => {
+  // `AbortSignal.timeout` não segue o relógio simulado; `setTimeout`, sim.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.method(AbortSignal, "timeout", (ms: number) => {
+    const controller = new AbortController();
+    setTimeout(
+      () => controller.abort(new DOMException("timeout", "TimeoutError")),
+      ms,
+    );
+    return controller.signal;
+  });
+  const log = mock.method(console, "error", () => {});
+  const signals = new Map<string, AbortSignal>();
+  stubApi((url, signal) => {
+    assert.ok(signal);
+    signals.set(url, signal);
+    if (!isTestimonials(url)) {
+      return Response.json({
+        items: items(1),
+        page: 1,
+        pageCount: 1,
+        total: 1,
+      });
+    }
+    return new Promise((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason));
+    });
+  });
+  const aborted = () =>
+    [...signals].filter(([, { aborted }]) => aborted).map(([url]) => url);
+
+  const home = homeLoader();
+  t.mock.timers.tick(1_999);
+  assert.deepEqual(aborted(), []);
+  t.mock.timers.tick(1);
+  assert.equal(aborted().length, 1);
+  assert.ok(isTestimonials(aborted()[0] ?? ""));
+  assert.deepEqual((await home).testimonials, []);
+  assert.equal(log.mock.callCount(), 1);
+
+  t.mock.timers.tick(7_999);
+  assert.equal(aborted().length, 1);
+  t.mock.timers.tick(1);
+  assert.equal(aborted().length, 3);
+});
+
+test("falha em qualquer lista de produtos derruba a página inicial", async () => {
+  for (const broken of [true, false]) {
+    stubApi((url) => {
+      if (isTestimonials(url)) return Response.json(TESTIMONIALS);
+      return url.includes("withPhoto=true") === broken
+        ? new Response(null, { status: 500 })
+        : Response.json({ items: items(1), page: 1, pageCount: 1, total: 1 });
+    });
+    await assert.rejects(homeLoader(), /A API respondeu 500/);
+    mock.restoreAll();
+  }
 });
 
 test("a lista aceita até a última página", async () => {
