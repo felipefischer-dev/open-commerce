@@ -14,8 +14,11 @@ import { Button } from "@/components/ui/button";
 import { ApiError, messageFrom } from "@/lib/api";
 import { getToken } from "@/lib/session";
 import { AccountPage } from "@/pages/account-page";
+import { DeliveriesPage } from "@/pages/deliveries-page";
 import { HomePage } from "@/pages/home-page";
 import { LoginPage } from "@/pages/login-page";
+import { OrderPage } from "@/pages/order-page";
+import { OrdersPage } from "@/pages/orders-page";
 import { EditProductPage, NewProductPage } from "@/pages/product-page";
 import { ProductsPage } from "@/pages/products-page";
 import { StorePage } from "@/pages/store-page";
@@ -81,9 +84,12 @@ const router = createBrowserRouter(
       </Route>
       <Route element={<RequireAuth />}>
         <Route path="/" element={<HomePage />} />
+        <Route path="/pedidos" element={<OrdersPage />} />
+        <Route path="/pedidos/:id" element={<OrderPage />} />
         <Route path="/produtos" element={<ProductsPage />} />
         <Route path="/produtos/novo" element={<NewProductPage />} />
         <Route path="/produtos/:id" element={<EditProductPage />} />
+        <Route path="/entregas" element={<DeliveriesPage />} />
         <Route path="/loja" element={<StorePage />} />
         <Route path="/conta" element={<AccountPage />} />
       </Route>

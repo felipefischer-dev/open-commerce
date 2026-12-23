@@ -89,3 +89,26 @@ export function TextareaField({
     </div>
   );
 }
+
+export function SelectField({
+  label,
+  hint,
+  error,
+  labelClassName,
+  onBlur,
+  ...props
+}: ComponentProps<"select"> & FieldTexts) {
+  const field = useFieldTexts({ label, hint, error, labelClassName });
+  return (
+    <div className="min-w-0 space-y-2">
+      {field.label}
+      <select
+        {...field.control}
+        className="h-11 w-full min-w-0 rounded-md border border-input bg-card px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50 aria-invalid:border-destructive lg:text-sm"
+        onBlur={(event) => afterPointer(() => onBlur?.(event))}
+        {...props}
+      />
+      {field.below}
+    </div>
+  );
+}

@@ -1,4 +1,7 @@
 import type {
+  DeliveryMethod,
+  OrderCancelReason,
+  OrderStatus,
   ProductAvailability,
   ProductStatus,
   StoreColors,
@@ -93,5 +96,115 @@ export interface Store {
   /** DDD e número, só dígitos. */
   whatsapp: string;
   returnPolicy: string;
+  revision: number;
+}
+
+export interface OrderAddress {
+  postalCode: string;
+  street: string;
+  number: string;
+  complement: string;
+  district: string;
+  city: string;
+  state: string;
+}
+
+/** Cópia do produto na hora da compra. */
+export interface OrderItem {
+  slug: string;
+  name: string;
+  /** "Cor: Azul, Tamanho: P"; vazio sem opções. */
+  variantLabel: string;
+  thumbUrl: string | null;
+  quantity: number;
+  unitPriceCents: number;
+}
+
+export interface OrderEvent {
+  status: OrderStatus;
+  at: string;
+}
+
+export interface Order {
+  id: string;
+  /** Endereço secreto da página de acompanhamento. */
+  token: string;
+  number: number;
+  status: OrderStatus;
+  cancelReason: OrderCancelReason | null;
+  createdAt: string;
+  /** Só enquanto espera o pagamento. */
+  expiresAt: string | null;
+  items: OrderItem[];
+  subtotalCents: number;
+  /** null: a combinar. */
+  deliveryCents: number | null;
+  totalCents: number;
+  delivery: {
+    method: DeliveryMethod;
+    name: string;
+    description: string;
+    /** null: a combinar. */
+    days: number | null;
+  };
+  productionDays: number;
+  /** null na retirada. */
+  address: OrderAddress | null;
+  trackingCode: string;
+  paymentUrl: string | null;
+  history: OrderEvent[];
+  customer: {
+    name: string;
+    email: string;
+    /** DDD e número, só dígitos. */
+    phone: string;
+    /** CPF ou CNPJ, sem pontuação. */
+    document: string;
+  };
+  note: string;
+}
+
+export interface OrderSummary {
+  id: string;
+  number: number;
+  status: OrderStatus;
+  customerName: string;
+  deliveryMethod: DeliveryMethod;
+  totalCents: number;
+  /** Soma das quantidades. */
+  itemCount: number;
+  createdAt: string;
+}
+
+export interface OrderPageData {
+  items: OrderSummary[];
+  page: number;
+  pageCount: number;
+  total: number;
+  /** Ignora o filtro de situação e respeita a busca. */
+  counts: Record<OrderStatus, number>;
+}
+
+export interface CourierTier {
+  id: string;
+  name: string;
+  description: string;
+  priceCents: number;
+  days: number;
+}
+
+export interface DeliverySettings {
+  /** Onde o motoboy atende; vazios até a loja preencher. */
+  city: string;
+  state: string;
+  pickup: {
+    enabled: boolean;
+    address: string;
+    instructions: string;
+    days: number;
+  };
+  courier: { enabled: boolean; tiers: CourierTier[] };
+  courierArranged: { enabled: boolean; instructions: string };
+  carrier: { enabled: boolean; originPostalCode: string };
   revision: number;
 }
