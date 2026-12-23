@@ -160,6 +160,18 @@ export interface OrderEvent {
   at: string;
 }
 
+export interface OrderPayment {
+  /** O número do pagamento no Mercado Pago. */
+  id: string;
+  /** `payment_type_id` do Mercado Pago, ou "pix". Pode vir vazio ou novo. */
+  method: string;
+  amountCents: number;
+  paidAt: string;
+  refundedAt: string | null;
+  /** Quem comprou contestou a cobrança no cartão. */
+  chargedBack: boolean;
+}
+
 export interface Order {
   id: string;
   /** Endereço secreto da página de acompanhamento. */
@@ -187,6 +199,8 @@ export interface Order {
   address: OrderAddress | null;
   trackingCode: string;
   paymentUrl: string | null;
+  /** O dinheiro foi devolvido. */
+  refunded: boolean;
   history: OrderEvent[];
   customer: {
     name: string;
@@ -197,6 +211,7 @@ export interface Order {
     document: string;
   };
   note: string;
+  payment: OrderPayment | null;
 }
 
 export interface OrderSummary {
@@ -242,6 +257,15 @@ export interface DeliverySettings {
   courierArranged: { enabled: boolean; instructions: string };
   carrier: { enabled: boolean; originPostalCode: string };
   revision: number;
+}
+
+/** O que está configurado no .env da API. Só muda quando ela reinicia. */
+export interface Integrations {
+  payments: boolean;
+  freight: boolean;
+  /** Preços do ambiente de testes do Melhor Envio. */
+  freightSandbox: boolean;
+  email: boolean;
 }
 
 export interface TestimonialPhoto {

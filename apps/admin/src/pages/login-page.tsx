@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from "react-router";
 import { LoginForm } from "@/components/login-form";
+import { returnPath } from "@/lib/return-path";
 
 function passwordWasChanged(state: unknown): boolean {
   return (
@@ -23,7 +24,11 @@ export function LoginPage() {
             Senha alterada. Entre com a senha nova.
           </p>
         ) : null}
-        <LoginForm onSuccess={() => navigate("/", { replace: true })} />
+        <LoginForm
+          onSuccess={() =>
+            navigate(returnPath(location.state), { replace: true })
+          }
+        />
       </div>
     </main>
   );

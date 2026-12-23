@@ -133,6 +133,12 @@ describe("e-mails do pedido", { concurrency: false }, () => {
     assert.match(created?.subject ?? "", /^Pedido nº 1001 pago: R\$\s59,90$/);
     assert.match(created?.text ?? "", /Cliente: Ana Souza/);
     assert.ok(!created?.text.includes(customer.document));
+    const { env } = await import("../../infra/env.js");
+    const adminLink = `${env.ADMIN_ORIGIN}/pedidos/${id}`;
+    assert.ok(created?.text.includes(`Abrir o pedido: ${adminLink}`));
+    assert.ok(created?.html.includes(`href="${adminLink}">Abrir o pedido<`));
+    // E o endereço do painel é só da loja.
+    assert.ok(!paid?.raw.includes(env.ADMIN_ORIGIN));
     // O endereço secreto é de quem comprou.
     assert.ok(!created?.raw.includes(token));
 
@@ -186,7 +192,7 @@ describe("e-mails do pedido", { concurrency: false }, () => {
       assert.match(canceled?.subject ?? "", /cancelado$/);
       assert.match(canceled?.text ?? "", reason);
       assert.equal(
-        /Devolvemos R\$\s59,90/.test(canceled?.text ?? ""),
+        /devolução de R\$\s59,90/.test(canceled?.text ?? ""),
         refunded,
       );
     }

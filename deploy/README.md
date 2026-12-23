@@ -1,5 +1,8 @@
 # Deploy em uma VPS
 
+Este é o caminho de quem desenvolve. Para só instalar a loja, siga o
+[guia de instalação](../docs/instalacao.md), que dispensa o GitHub.
+
 Docker Compose atrás do nginx do host. Todo push na `main` dispara
 `.github/workflows/deploy.yml`, que builda só o que mudou, publica no `ghcr.io` e atualiza a
 VPS por SSH. Enquanto a variável `SSH_HOST` não existir no GitHub, o workflow é pulado.

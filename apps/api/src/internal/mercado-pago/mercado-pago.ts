@@ -158,7 +158,7 @@ function keysRefused(): HttpError {
 }
 
 function requestRefused(): HttpError {
-  return httpError(502, "O Mercado Pago recusou o pedido de pagamento.");
+  return httpError(502, "O Mercado Pago recusou a operação.");
 }
 
 interface ApiRequest {

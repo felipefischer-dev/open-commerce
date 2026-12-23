@@ -2,6 +2,8 @@
 
 Loja virtual de código aberto para o Brasil, que você instala no seu próprio servidor.
 
+Para colocar a sua loja no ar, siga o [guia de instalação](docs/instalacao.md).
+
 > **Em desenvolvimento.** O painel cadastra os produtos e os dados da loja, e a loja mostra o
 > catálogo com o tema, as cores, as fotos e os textos que você escolher. Ainda não há carrinho
 > nem pagamento: o botão do produto leva ao WhatsApp ou ao e-mail da loja.
@@ -48,7 +50,8 @@ docker compose exec api node dist/seed.js
 ```
 
 A loja abre em http://localhost:8097 e o painel em http://localhost:8098. Para publicar em
-uma VPS, veja [deploy/README.md](deploy/README.md).
+uma VPS, siga o [guia de instalação](docs/instalacao.md) ou, para o deploy pelo GitHub, veja
+[deploy/README.md](deploy/README.md).
 
 ## Aparência e dados da loja
 
@@ -91,7 +94,8 @@ loja funciona normalmente e só o envio de fotos fica desligado.
 1. No painel da Cloudflare, abra o R2 e crie um bucket. Deixe-o privado: quem entrega as
    fotos é a API.
 2. Crie um token de API do R2 com a permissão **Object Read & Write**, só para esse bucket.
-3. Preencha as quatro variáveis no `.env` e reinicie a API:
+3. Preencha as quatro variáveis no `.env` e
+   [aplique a mudança](#aplicar-uma-mudança-no-env):
 
 ```bash
 R2_ACCOUNT_ID=         # ID da conta na Cloudflare
@@ -102,12 +106,21 @@ R2_SECRET_ACCESS_KEY=  # Secret Access Key do token
 
 Preencha as quatro ou nenhuma. Com só uma parte, a API não inicia e avisa o que falta.
 
+## Aplicar uma mudança no .env
+
+- **Instalação pelo guia:** use o comando de
+  [Aplicar uma mudança no .env](docs/instalacao.md#aplicar-uma-mudança-no-env).
+- **Deploy pelo GitHub:** use o `up -d` completo de [deploy/README.md](deploy/README.md#rollback), que
+  mantém as versões em produção.
+- **`pnpm dev`:** pare e rode de novo.
+
+O `docker compose restart` não serve: ele mantém os valores antigos.
+
 ## Pagamento, frete e e-mails
 
-Os três são opcionais e independentes. Preencha as variáveis no `.env` e reinicie a API. Com
-Docker, aplique com `docker compose up -d`: o `docker compose restart` mantém os valores antigos.
-Na VPS, use o comando completo de [deploy/README.md](deploy/README.md), que mantém as versões em
-produção. Com só uma parte de um grupo, a API não inicia e avisa o que falta.
+Os três são opcionais e independentes. Preencha as variáveis no `.env` e
+[aplique a mudança](#aplicar-uma-mudança-no-env). Com só uma parte de um grupo, a API não inicia e
+avisa o que falta.
 
 | Sem configurar | O que acontece                                                       |
 | -------------- | -------------------------------------------------------------------- |

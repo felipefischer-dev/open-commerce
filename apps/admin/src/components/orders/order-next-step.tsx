@@ -1,9 +1,5 @@
-import {
-  formatPhone,
-  ORDER_STATUS_LABELS,
-  OrderStatus,
-} from "@open-commerce/shared";
-import { MessageCircle } from "lucide-react";
+import { formatPhone, OrderStatus } from "@open-commerce/shared";
+import { MessageCircle, TriangleAlert } from "lucide-react";
 import {
   type FormEvent,
   type KeyboardEvent,
@@ -18,18 +14,23 @@ import { useLeaveGuard } from "@/hooks/use-leave-guard";
 import { ApiError, messageFrom } from "@/lib/api";
 import { formatDateTime } from "@/lib/dates";
 import {
+  CHANGED_ELSEWHERE,
+  canRefund,
+  chargebackText,
+  doneNotice,
+  failureResult,
+  failureText,
   guidance,
   hasTrackingField,
   needsArranging,
   nextStep,
+  refundWarnings,
   TRACKING_CODE_MAX_LENGTH,
   whatsappUrl,
 } from "@/lib/orders";
 import type { Order } from "@/lib/types";
+import { useIntegrations } from "@/queries/integrations.queries";
 import { useAdvanceOrder } from "@/queries/orders.queries";
-
-const CHANGED_ELSEWHERE =
-  "Este pedido mudou em outro lugar. A tela já mostra a situação atual.";
 
 /**
  * Quando a situação muda, o botão vira o do passo seguinte no mesmo lugar: o
@@ -41,12 +42,6 @@ function ignoreHeldKey(event: KeyboardEvent): void {
   if (event.repeat) event.preventDefault();
 }
 
-function doneNotice(status: OrderStatus): string {
-  return status === OrderStatus.CANCELED
-    ? "Pedido cancelado."
-    : `Situação alterada para: ${ORDER_STATUS_LABELS[status]}.`;
-}
-
 export function OrderNextStep({
   order,
   onReload,
@@ -56,6 +51,7 @@ export function OrderNextStep({
   onReload: () => Promise<Order>;
 }) {
   const advance = useAdvanceOrder();
+  const integrations = useIntegrations();
   const title = useRef<HTMLHeadingElement>(null);
   const acting = useRef(false);
   const lastChange = useRef(0);
@@ -67,6 +63,8 @@ export function OrderNextStep({
   >(null);
 
   const { status } = order;
+  const isRefunding =
+    advance.isPending && advance.variables.to === OrderStatus.CANCELED;
   const step = nextStep(status, order.delivery.method);
   const { title: heading, text } = guidance(order);
   const trackingCode = (draft ?? order.trackingCode).trim();
@@ -110,35 +108,43 @@ export function OrderNextStep({
     setNotice("");
     setError("");
     try {
-      await advance.mutateAsync({
+      const saved = await advance.mutateAsync({
         id: order.id,
         from: status,
         to,
         ...(code === undefined ? {} : { trackingCode: code }),
       });
       setDraft(null);
-      setNotice(to === status ? "Código de rastreio salvo." : doneNotice(to));
+      setNotice(
+        to === status ? "Código de rastreio salvo." : doneNotice(saved),
+      );
     } catch (cause) {
-      await explain(cause);
+      await explain(cause, to);
     } finally {
       lastChange.current = Date.now();
       acting.current = false;
     }
   }
 
-  async function explain(cause: unknown): Promise<void> {
+  async function explain(cause: unknown, to: OrderStatus): Promise<void> {
     // Quem explica a sessão vencida é o diálogo; depois dele, basta repetir.
     if (cause instanceof ApiError && cause.status === 401) return;
-    if (!(cause instanceof ApiError && cause.status === 409)) {
-      setError(messageFrom(cause));
-      return;
-    }
+    const failure = {
+      status: cause instanceof ApiError ? cause.status : 0,
+      message: messageFrom(cause),
+    };
     try {
+      // A resposta pode ter se perdido com a mudança já feita.
       const current = await onReload();
-      // Se a situação é a mesma, o motivo é outro, e a API explica melhor.
-      setError(current.status === status ? cause.message : CHANGED_ELSEWHERE);
+      const result = failureResult({ from: status, to }, failure, current);
+      if ("notice" in result) {
+        setDraft(null);
+        setNotice(result.notice);
+      } else {
+        setError(result.error);
+      }
     } catch {
-      setError(cause.message);
+      setError(failureText({ from: status, to }, failure));
     }
   }
 
@@ -177,6 +183,22 @@ export function OrderNextStep({
       description:
         "As unidades voltam ao estoque, e quem comprou não consegue mais pagar. Isso não pode ser desfeito.",
       confirmLabel: "Cancelar pedido",
+      cancelLabel: "Manter pedido",
+      destructive: true,
+      onConfirm: () => void send(OrderStatus.CANCELED),
+    });
+  }
+
+  function askRefund(): void {
+    if (isRepeat()) return;
+    const email = integrations.isError ? undefined : integrations.data?.email;
+    setAsking({
+      from: status,
+      title: `Cancelar o pedido ${order.number} e devolver o dinheiro?`,
+      description: refundWarnings(order, email).map((text) => (
+        <p key={text}>{text}</p>
+      )),
+      confirmLabel: "Cancelar e devolver",
       cancelLabel: "Manter pedido",
       destructive: true,
       onConfirm: () => void send(OrderStatus.CANCELED),
@@ -225,6 +247,20 @@ export function OrderNextStep({
         {heading}
       </h2>
       <p className="mt-1 max-w-prose text-muted-foreground">{text}</p>
+      {order.payment?.chargedBack ? (
+        <div className="mt-4 flex max-w-prose gap-3 rounded-md border border-destructive p-4">
+          <TriangleAlert
+            aria-hidden
+            className="mt-0.5 size-5 shrink-0 text-destructive"
+          />
+          <div className="min-w-0">
+            <p className="font-semibold">
+              Quem comprou contestou a cobrança no cartão
+            </p>
+            <p className="mt-1">{chargebackText(status)}</p>
+          </div>
+        </div>
+      ) : null}
       {status === OrderStatus.AWAITING_PAYMENT && order.expiresAt ? (
         <p className="mt-3 max-w-prose">
           O pedido espera o pagamento até{" "}
@@ -290,6 +326,7 @@ export function OrderNextStep({
           className="mt-5 h-11 w-full aria-disabled:opacity-50 sm:w-auto"
           aria-disabled={advance.isPending}
           onClick={askCancel}
+          onKeyDown={ignoreHeldKey}
         >
           Cancelar pedido
         </Button>
@@ -300,6 +337,19 @@ export function OrderNextStep({
       <p role="alert" className="text-destructive not-empty:mt-3">
         {error}
       </p>
+      {canRefund(status) ? (
+        <div className="mt-6 border-t pt-4">
+          <Button
+            variant="outline"
+            className="h-11 w-full aria-disabled:opacity-50 sm:w-auto"
+            aria-disabled={advance.isPending}
+            onClick={askRefund}
+            onKeyDown={ignoreHeldKey}
+          >
+            {isRefunding ? "Cancelando…" : "Cancelar e devolver o dinheiro"}
+          </Button>
+        </div>
+      ) : null}
       <ConfirmDialog
         confirmation={isOutdated ? null : asking}
         onClose={() => setAsking(null)}

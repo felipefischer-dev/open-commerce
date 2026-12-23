@@ -7,14 +7,22 @@ import {
 } from "@open-commerce/shared";
 import {
   addressLines,
+  CHANGED_ELSEWHERE,
+  canRefund,
+  chargebackText,
   deadlineText,
+  doneNotice,
+  failureResult,
   guidance,
   hasTrackingField,
   itemCountText,
   needsArranging,
   nextStep,
+  paymentMethodLabel,
+  refundWarnings,
   whatsappUrl,
 } from "@/lib/orders";
+import type { OrderPayment } from "@/lib/types";
 
 const { PICKUP, COURIER, COURIER_ARRANGED, CARRIER } = DeliveryMethod;
 const METHODS = Object.values(DeliveryMethod);
@@ -84,6 +92,7 @@ test("cada situação explica o que fazer, em todas as entregas", () => {
         status,
         cancelReason: null,
         delivery: delivery(method),
+        payment: null,
       });
       assert.equal(shown.title, title, `${status} ${method}`);
       assert.match(shown.text, text, `${status} ${method}`);
@@ -91,16 +100,226 @@ test("cada situação explica o que fazer, em todas as entregas", () => {
   }
 });
 
-test("o pedido cancelado diz o motivo", () => {
-  const textFor = (cancelReason: OrderCancelReason | null) =>
-    guidance({
+const AT = "2026-12-23T12:00:00.000Z";
+
+function paid(changes: Partial<OrderPayment> = {}): OrderPayment {
+  return {
+    id: "1001",
+    method: "pix",
+    amountCents: 12_580,
+    paidAt: AT,
+    refundedAt: null,
+    chargedBack: false,
+    ...changes,
+  };
+}
+
+const refunded = paid({ refundedAt: AT });
+const disputed = paid({ chargedBack: true });
+
+test("o pedido cancelado diz o motivo e o que houve com o dinheiro", () => {
+  const { PAYMENT_EXPIRED, STORE, REFUNDED } = OrderCancelReason;
+  const cases: [OrderCancelReason | null, OrderPayment | null, RegExp][] = [
+    [PAYMENT_EXPIRED, null, /^O pagamento não chegou no prazo/],
+    [
+      PAYMENT_EXPIRED,
+      refunded,
+      /chegou depois do prazo.*devolução de R\$\s125,80 foi enviada/,
+    ],
+    [STORE, null, /^A loja cancelou antes do pagamento/],
+    [
+      STORE,
+      refunded,
+      /^A loja cancelou, e a devolução de R\$\s125,80 foi enviada/,
+    ],
+    [STORE, disputed, /contestar a cobrança\. O painel não devolveu nada/],
+    [STORE, paid(), /a devolução não aparece aqui/],
+    [
+      REFUNDED,
+      refunded,
+      /^O dinheiro foi devolvido pelo Mercado Pago, e por isso/,
+    ],
+    [null, null, /não foi registrado/],
+  ];
+  for (const [cancelReason, payment, expected] of cases) {
+    const { title, text } = guidance({
       status: OrderStatus.CANCELED,
       cancelReason,
       delivery: delivery(PICKUP),
+      payment,
+    });
+    assert.equal(title, "Pedido cancelado");
+    assert.match(text, expected);
+    if (cancelReason !== null) assert.match(text, /voltaram ao estoque/);
+  }
+});
+
+test("devolvido depois de sair da loja também conta que a devolução foi enviada", () => {
+  const textFor = (status: OrderStatus, payment: OrderPayment) =>
+    guidance({
+      status,
+      cancelReason: null,
+      delivery: delivery(CARRIER),
+      payment,
     }).text;
-  assert.match(textFor(OrderCancelReason.PAYMENT_EXPIRED), /não chegou/);
-  assert.match(textFor(OrderCancelReason.STORE), /A loja cancelou/);
-  assert.match(textFor(null), /não foi registrado/);
+  for (const status of [OrderStatus.SHIPPED, OrderStatus.DELIVERED]) {
+    assert.match(
+      textFor(status, refunded),
+      /devolução de R\$\s125,80 foi enviada/,
+    );
+    assert.doesNotMatch(textFor(status, paid()), /devolução/);
+    assert.doesNotMatch(textFor(status, disputed), /devolução/);
+  }
+});
+
+test("só o pedido pago que está na loja pode ser cancelado com devolução", () => {
+  assert.deepEqual(Object.values(OrderStatus).filter(canRefund), [
+    OrderStatus.PAID,
+    OrderStatus.PREPARING,
+    OrderStatus.READY,
+  ]);
+});
+
+test("a pergunta diz o valor, o estoque e o e-mail só quando se sabe", () => {
+  const text = (payment: OrderPayment | null, email?: boolean) =>
+    refundWarnings({ totalCents: 9900, payment }, email).join(" ");
+  assert.match(text(paid()), /R\$\s125,80 voltam inteiros pelo Mercado Pago/);
+  assert.match(text(paid()), /mesmo meio usado/);
+  assert.match(text(paid()), /voltam ao estoque/);
+  assert.match(text(paid()), /não pode ser desfeito/);
+  assert.match(text(null), /R\$\s99,00/);
+  assert.doesNotMatch(text(paid()), /e-mail/);
+  assert.match(text(paid(), true), /recebe um e-mail/);
+  assert.match(text(paid(), false), /avise quem comprou/);
+  assert.match(text(disputed), /contestou a cobrança/);
+  assert.doesNotMatch(text(disputed), /voltam inteiros/);
+});
+
+test("o aviso depois de cancelar conta o que aconteceu", () => {
+  const { CANCELED, PREPARING } = OrderStatus;
+  assert.equal(
+    doneNotice({ status: PREPARING, payment: paid() }),
+    "Situação alterada para: Em preparo.",
+  );
+  assert.equal(
+    doneNotice({ status: CANCELED, payment: null }),
+    "Pedido cancelado.",
+  );
+  assert.match(
+    doneNotice({ status: CANCELED, payment: refunded }),
+    /cancelado e devolução de R\$\s125,80 enviada pelo Mercado Pago/,
+  );
+  assert.match(
+    doneNotice({ status: CANCELED, payment: disputed }),
+    /Nada foi devolvido/,
+  );
+});
+
+test("depois de uma falha, vale a situação lida de novo", () => {
+  const { PAID, PREPARING, SHIPPED, CANCELED } = OrderStatus;
+  const cancel = { from: PAID, to: CANCELED };
+  const lost = { status: 0, message: "Sem resposta" };
+  const conflict = { status: 409, message: "Recusado" };
+  const current = (status: OrderStatus, payment = paid()) => ({
+    status,
+    payment,
+  });
+
+  assert.deepEqual(failureResult(cancel, conflict, current(PAID)), {
+    error: "Recusado",
+  });
+  const done = failureResult(cancel, lost, current(CANCELED, refunded));
+  assert.ok("notice" in done);
+  assert.match(done.notice, /devolução/);
+  assert.deepEqual(
+    failureResult(cancel, conflict, current(CANCELED, refunded)),
+    { error: CHANGED_ELSEWHERE },
+  );
+  assert.deepEqual(failureResult(cancel, conflict, current(PREPARING)), {
+    error: CHANGED_ELSEWHERE,
+  });
+  for (const [payment, expected] of [
+    [refunded, /^A devolução foi enviada pelo Mercado Pago, mas/],
+    [disputed, /contestou a cobrança/],
+  ] as const) {
+    const left = failureResult(cancel, conflict, current(SHIPPED, payment));
+    assert.ok("error" in left);
+    assert.match(left.error, expected);
+  }
+});
+
+test("sem saber se a devolução saiu, manda conferir antes de enviar", () => {
+  const { AWAITING_PAYMENT, PAID, PREPARING, READY, SHIPPED, CANCELED } =
+    OrderStatus;
+  const text = (from: OrderStatus, to: OrderStatus, status: number) => {
+    const result = failureResult(
+      { from, to },
+      { status, message: "Falhou." },
+      { status: from, payment: paid() },
+    );
+    assert.ok("error" in result);
+    return result.error;
+  };
+  for (const from of [PAID, PREPARING, READY]) {
+    for (const status of [0, 500, 502, 504]) {
+      assert.equal(
+        text(from, CANCELED, status),
+        "Falhou. A devolução pode ter sido feita. Confira no Mercado Pago antes de enviar o pedido.",
+      );
+    }
+    for (const status of [400, 404, 409]) {
+      assert.equal(text(from, CANCELED, status), "Falhou.");
+    }
+  }
+  assert.equal(text(AWAITING_PAYMENT, CANCELED, 502), "Falhou.");
+  assert.equal(text(PAID, PREPARING, 0), "Falhou.");
+  assert.equal(text(PREPARING, SHIPPED, 502), "Falhou.");
+});
+
+test("pedido contestado na loja não manda preparar nem enviar", () => {
+  const { PAID, PREPARING, READY, SHIPPED, DELIVERED } = OrderStatus;
+  const shown = (status: OrderStatus, payment: OrderPayment) =>
+    guidance({
+      status,
+      cancelReason: null,
+      delivery: delivery(PICKUP),
+      payment,
+    });
+  for (const status of [PAID, PREPARING, READY]) {
+    const { title, text } = shown(status, disputed);
+    assert.equal(title, "Confira a contestação antes de continuar");
+    assert.doesNotMatch(text, /confirmado|[Mm]arque|[Pp]repare/);
+    assert.notEqual(shown(status, paid()).title, title);
+  }
+  for (const status of [SHIPPED, DELIVERED]) {
+    assert.deepEqual(shown(status, disputed), shown(status, paid()));
+  }
+});
+
+test("a contestação pede a conferência que serve para cada situação", () => {
+  for (const status of [
+    OrderStatus.PAID,
+    OrderStatus.PREPARING,
+    OrderStatus.READY,
+  ]) {
+    assert.match(chargebackText(status), /antes de enviar ou entregar/);
+  }
+  assert.match(chargebackText(OrderStatus.SHIPPED), /já saiu da loja/);
+  assert.match(chargebackText(OrderStatus.DELIVERED), /já foi entregue/);
+  assert.match(chargebackText(OrderStatus.CANCELED), /não envie nada/);
+  for (const status of Object.values(OrderStatus)) {
+    assert.match(chargebackText(status), /Mercado Pago/);
+  }
+});
+
+test("o meio de pagamento sai em português, até o desconhecido", () => {
+  assert.equal(paymentMethodLabel("pix"), "Pix");
+  assert.equal(paymentMethodLabel("credit_card"), "Cartão de crédito");
+  assert.equal(paymentMethodLabel("debit_card"), "Cartão de débito");
+  assert.equal(paymentMethodLabel("account_money"), "Saldo do Mercado Pago");
+  for (const other of ["", "digital_currency", "constructor"]) {
+    assert.equal(paymentMethodLabel(other), "Mercado Pago");
+  }
 });
 
 test("lembra de combinar a entrega só antes de enviar", () => {

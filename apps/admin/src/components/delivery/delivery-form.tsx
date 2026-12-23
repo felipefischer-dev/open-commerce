@@ -1,6 +1,7 @@
 import { type FormEvent, useId, useRef, useState } from "react";
 import { type Confirmation, ConfirmDialog } from "@/components/confirm-dialog";
 import { ArrangedSection } from "@/components/delivery/arranged-section";
+import { CarrierSection } from "@/components/delivery/carrier-section";
 import { CourierSection } from "@/components/delivery/courier-section";
 import { PickupSection } from "@/components/delivery/pickup-section";
 import { PlaceSection } from "@/components/delivery/place-section";
@@ -12,6 +13,7 @@ import { ApiError, messageFrom } from "@/lib/api";
 import { hasNoDelivery, toPayload } from "@/lib/delivery-form";
 import type { DeliverySettings } from "@/lib/types";
 import { useSaveDeliverySettings } from "@/queries/delivery-settings.queries";
+import { useIntegrations } from "@/queries/integrations.queries";
 import { useStore } from "@/queries/store.queries";
 
 export function DeliveryForm({
@@ -26,6 +28,8 @@ export function DeliveryForm({
   const form = useDeliveryForm(settings);
   const { data: store } = useStore();
   const missingWhatsapp = store?.whatsapp === "";
+  const { data, isError } = useIntegrations();
+  const integrations = isError ? undefined : data;
   const guard = useLeaveGuard({
     edits: form.dirty,
     descriptions: false,
@@ -86,7 +90,7 @@ export function DeliveryForm({
     <>
       <form id={formId} noValidate onSubmit={submit} className="mt-6">
         <fieldset disabled={save.isPending} className="contents">
-          {hasNoDelivery(form.state, missingWhatsapp) ? (
+          {hasNoDelivery(form.state, missingWhatsapp, integrations?.freight) ? (
             <p className="mb-6 rounded-md border border-input bg-card p-4 text-sm">
               Nenhuma forma de entrega aparece para quem compra. Sem pelo menos
               uma, ninguém consegue fechar um pedido pelo site.
@@ -96,6 +100,7 @@ export function DeliveryForm({
           <PlaceSection form={form} />
           <CourierSection form={form} />
           <ArrangedSection form={form} missingWhatsapp={missingWhatsapp} />
+          <CarrierSection form={form} integrations={integrations} />
         </fieldset>
       </form>
       <SaveBar

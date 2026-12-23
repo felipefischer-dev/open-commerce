@@ -11,6 +11,7 @@ import {
   patchTier,
   removeTier,
   shouldReplaceForm,
+  tidyPostalCode,
   toPayload,
   validateDelivery,
 } from "@/lib/delivery-form";
@@ -73,9 +74,62 @@ test("abre formatado e salva os mesmos dados", () => {
   assert.deepEqual(toPayload(form, 4), settings);
 });
 
-test("a transportadora volta como veio, mesmo com outras mudanças", () => {
-  const changed = { ...form, city: "Lapa" };
-  assert.deepEqual(toPayload(changed, 4).carrier, settings.carrier);
+function withCarrier(
+  enabled: boolean,
+  originPostalCode: string,
+): DeliveryFormState {
+  return { ...form, carrier: { enabled, originPostalCode } };
+}
+
+test("o CEP aparece com traço e vai só com os números", () => {
+  assert.equal(form.carrier.originPostalCode, "80000-000");
+  for (const [typed, sent] of [
+    [" 01310-100 ", "01310100"],
+    ["01.310-100", "01310100"],
+    ["  ", ""],
+  ] as const) {
+    assert.deepEqual(toPayload(withCarrier(false, typed), 4).carrier, {
+      enabled: false,
+      originPostalCode: sent,
+    });
+  }
+  assert.equal(
+    toPayload(withCarrier(true, "01310100"), 4).carrier.enabled,
+    true,
+  );
+});
+
+test("o CEP completo ganha o traço, e o incompleto fica como está", () => {
+  assert.equal(tidyPostalCode(" 01310100 "), "01310-100");
+  assert.equal(tidyPostalCode("01310-100"), "01310-100");
+  assert.equal(tidyPostalCode(" 0131 "), "0131");
+  assert.equal(tidyPostalCode(""), "");
+});
+
+test("ligar a transportadora exige o CEP, e CEP incompleto nunca passa", () => {
+  const { carrierPostalCode } = FIELD;
+  const missing = [[carrierPostalCode, "Informe o CEP de origem"]];
+  const wrong = [[carrierPostalCode, "Informe os 8 números do CEP"]];
+  assert.deepEqual(errorsOf(withCarrier(true, "")), missing);
+  assert.deepEqual(errorsOf(withCarrier(true, "  ")), missing);
+  assert.deepEqual(errorsOf(withCarrier(false, "")), []);
+  for (const enabled of [true, false]) {
+    assert.deepEqual(errorsOf(withCarrier(enabled, "80000-000")), []);
+    assert.deepEqual(errorsOf(withCarrier(enabled, "80000-00")), wrong);
+    assert.deepEqual(errorsOf(withCarrier(enabled, "800000000")), wrong);
+    assert.deepEqual(errorsOf(withCarrier(enabled, "abc")), wrong);
+  }
+});
+
+test("o CEP é o último da tela, então o foco vai antes aos outros erros", () => {
+  assert.deepEqual(
+    fieldsOf({
+      ...withCarrier(true, ""),
+      pickup: { ...form.pickup, address: "" },
+      courierArranged: { enabled: true, instructions: "a".repeat(301) },
+    }),
+    [FIELD.pickupAddress, FIELD.arrangedInstructions, FIELD.carrierPostalCode],
+  );
 });
 
 test("a faixa salva mantém o id, e a nova vai sem ele", () => {
@@ -109,20 +163,31 @@ test("tudo desligado e vazio pode ser salvo", () => {
 });
 
 test("avisa quando não há entrega para oferecer", () => {
-  assert.equal(hasNoDelivery(nothing, false), true);
-  assert.equal(hasNoDelivery(form, true), false);
+  assert.equal(hasNoDelivery(nothing, false, true), true);
+  assert.equal(hasNoDelivery(form, true, true), false);
   const arranged = {
     ...nothing,
     courierArranged: { enabled: true, instructions: "" },
   };
-  assert.equal(hasNoDelivery(arranged, false), false);
-  assert.equal(hasNoDelivery(arranged, true), true);
+  assert.equal(hasNoDelivery(arranged, false, false), false);
+  assert.equal(hasNoDelivery(arranged, true, true), true);
   for (const on of [
     { ...arranged, pickup: { ...nothing.pickup, enabled: true } },
     { ...arranged, courier: { enabled: true, tiers: [] } },
   ]) {
-    assert.equal(hasNoDelivery(on, true), false);
+    assert.equal(hasNoDelivery(on, true, false), false);
   }
+});
+
+test("a transportadora só conta com o Melhor Envio, e na dúvida não avisa", () => {
+  const carrier = {
+    ...nothing,
+    carrier: { enabled: true, originPostalCode: "80000-000" },
+  };
+  assert.equal(hasNoDelivery(carrier, false, true), false);
+  assert.equal(hasNoDelivery(carrier, false, false), true);
+  assert.equal(hasNoDelivery(carrier, false, undefined), false);
+  assert.equal(hasNoDelivery(nothing, false, undefined), true);
 });
 
 test("ligar uma entrega exige os dados dela, na ordem da tela", () => {

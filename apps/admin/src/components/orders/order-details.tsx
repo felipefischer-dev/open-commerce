@@ -1,5 +1,6 @@
 import {
   DELIVERY_METHOD_LABELS,
+  formatCents,
   formatDocument,
   formatPhone,
   ORDER_STATUS_LABELS,
@@ -8,7 +9,12 @@ import { Copy } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/dates";
-import { addressLines, deadlineText, whatsappUrl } from "@/lib/orders";
+import {
+  addressLines,
+  deadlineText,
+  paymentMethodLabel,
+  whatsappUrl,
+} from "@/lib/orders";
 import type { Order, OrderAddress } from "@/lib/types";
 
 const linkClass =
@@ -69,7 +75,8 @@ function Address({ address }: { address: OrderAddress }) {
 }
 
 export function OrderDetails({ order }: { order: Order }) {
-  const { customer, delivery, address, note, history, trackingCode } = order;
+  const { customer, delivery, address, note, history, trackingCode, payment } =
+    order;
   const method = DELIVERY_METHOD_LABELS[delivery.method];
 
   return (
@@ -104,6 +111,28 @@ export function OrderDetails({ order }: { order: Order }) {
           </a>
         </p>
       </Block>
+      {payment ? (
+        <Block title="Pagamento">
+          <p className="font-medium">{paymentMethodLabel(payment.method)}</p>
+          <p className="tabular-nums">{formatCents(payment.amountCents)}</p>
+          <p>Pago em {formatDateTime(payment.paidAt)}</p>
+          {payment.refundedAt ? (
+            <>
+              <p className="font-medium">
+                Devolução de {formatCents(payment.amountCents)} enviada pelo
+                Mercado Pago em {formatDateTime(payment.refundedAt)}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                O prazo para chegar depende do meio usado. Acompanhe no Mercado
+                Pago.
+              </p>
+            </>
+          ) : null}
+          <p className="text-sm text-muted-foreground">
+            Número no Mercado Pago: {payment.id}
+          </p>
+        </Block>
+      ) : null}
       {note ? (
         <Block title="Observação de quem comprou">
           <p className="whitespace-pre-line">{note}</p>
