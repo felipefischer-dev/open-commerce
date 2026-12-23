@@ -10,6 +10,11 @@ export async function listProducts(page: string): Promise<CatalogPage> {
   );
 }
 
+/** Só produtos com foto: a página inicial é feita delas. */
+export async function listWithPhoto(): Promise<CatalogPage> {
+  return apiGet<CatalogPage>("/catalog/products?page=1&withPhoto=true");
+}
+
 export async function readProduct(slug: string): Promise<CatalogProduct> {
   // O fetch resolveria "." e ".." para outro endereço da API.
   if (slug === "." || slug === "..") throw notFound();

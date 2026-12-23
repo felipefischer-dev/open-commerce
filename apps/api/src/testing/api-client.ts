@@ -42,14 +42,13 @@ export interface ApiClient {
   ): Promise<LightMyRequestResponse>;
   /** O nome e o tipo declarados são sempre de JPEG: só o conteúdo decide. */
   upload(productId: string, content: Buffer): Promise<LightMyRequestResponse>;
-  /** Como `upload`, para qualquer rota que receba uma foto. */
+  /** O mesmo envio para outra rota de foto. */
   uploadTo(url: string, content: Buffer): Promise<LightMyRequestResponse>;
 }
 
 /** Pedidos à API em nome de uma sessão. */
 export function apiClient(app: FastifyInstance, token: string): ApiClient {
   const authorization = `Bearer ${token}`;
-
   async function uploadTo(url: string, content: Buffer) {
     const { headers, payload } = multipart(content, "foto.jpg", "image/jpeg");
     return app.inject({
@@ -61,12 +60,12 @@ export function apiClient(app: FastifyInstance, token: string): ApiClient {
   }
 
   return {
+    uploadTo,
     async send(method, url, payload) {
       return app.inject({ method, url, payload, headers: { authorization } });
     },
     async upload(productId, content) {
       return uploadTo(`/products/${productId}/images`, content);
     },
-    uploadTo,
   };
 }

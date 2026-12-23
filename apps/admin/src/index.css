@@ -1,8 +1,10 @@
 @import "tailwindcss";
 @import "@fontsource-variable/instrument-sans";
 /* Só para a prévia da loja. O navegador baixa quando o tema aparece. */
-@import "@fontsource-variable/newsreader";
-@import "@fontsource-variable/bricolage-grotesque";
+@import "@fontsource-variable/hanken-grotesk";
+@import "@fontsource-variable/literata/opsz.css";
+@import "@fontsource-variable/sofia-sans";
+@import "@fontsource-variable/sofia-sans-extra-condensed";
 
 @custom-variant dark (&:is(.dark *));
 

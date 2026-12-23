@@ -1,70 +1,84 @@
 import {
   bestTextOn,
   contrastRatio,
+  findShade,
   fromOklch,
   nearestShade,
   toOklch,
 } from "./color.js";
 
-/** Aparência da loja. */
+/** Aparência da loja: cada tema monta a página de um jeito. */
 export enum StoreTheme {
-  ESSENTIAL = "essential",
-  ATELIER = "atelier",
-  MARKET = "market",
+  SHOWCASE = "showcase",
+  WORKBENCH = "workbench",
+  LABEL = "label",
 }
 
 export const STORE_THEME_LABELS: Record<StoreTheme, string> = {
-  [StoreTheme.ESSENTIAL]: "Essencial",
-  [StoreTheme.ATELIER]: "Ateliê",
-  [StoreTheme.MARKET]: "Feira",
+  [StoreTheme.SHOWCASE]: "Vitrine",
+  [StoreTheme.WORKBENCH]: "Bancada",
+  [StoreTheme.LABEL]: "Rótulo",
 };
 
 /** As cores que a pessoa escolhe. O resto sai daqui. */
 export interface StoreColors {
-  /** Botões e seleção. */
+  /** Cor da marca: botões, seleção e áreas grandes, conforme o tema. */
   primary: string;
   background: string;
 }
 
 export const STORE_THEME_COLORS: Record<StoreTheme, StoreColors> = {
-  [StoreTheme.ESSENTIAL]: { primary: "#1e3a5f", background: "#ffffff" },
-  [StoreTheme.ATELIER]: { primary: "#2f5d46", background: "#eef1ec" },
-  [StoreTheme.MARKET]: { primary: "#1f3fd6", background: "#ffffff" },
+  [StoreTheme.SHOWCASE]: { primary: "#1f4a3d", background: "#ffffff" },
+  [StoreTheme.WORKBENCH]: { primary: "#23475c", background: "#ffffff" },
+  [StoreTheme.LABEL]: { primary: "#f5b521", background: "#ffffff" },
 };
 
 interface ThemeShape {
+  fontSans: string;
   fontDisplay: string;
   radius: string;
-  /** Proporção das fotos na lista. */
-  photoRatio: string;
+  /** Quanto do matiz da marca entra no texto. */
+  textChroma: number;
 }
 
-const SANS = '"Instrument Sans Variable", ui-sans-serif, system-ui, sans-serif';
+// As fontes "Fallback" são do sistema, ajustadas para ocupar o mesmo espaço.
+const HANKEN =
+  '"Hanken Grotesk Variable", "Hanken Fallback", ui-sans-serif, system-ui, sans-serif';
+const LITERATA =
+  '"Literata Variable", "Literata Fallback", ui-serif, Georgia, serif';
 
 const THEME_SHAPES: Record<StoreTheme, ThemeShape> = {
-  [StoreTheme.ESSENTIAL]: {
-    fontDisplay: SANS,
-    radius: "0.5rem",
-    photoRatio: "1 / 1",
+  [StoreTheme.SHOWCASE]: {
+    fontSans: HANKEN,
+    fontDisplay: HANKEN,
+    radius: "0.25rem",
+    textChroma: 0.006,
   },
-  [StoreTheme.ATELIER]: {
-    fontDisplay: '"Newsreader Variable", ui-serif, Georgia, serif',
+  [StoreTheme.WORKBENCH]: {
+    fontSans: LITERATA,
+    fontDisplay: LITERATA,
     radius: "0rem",
-    photoRatio: "4 / 5",
+    textChroma: 0.014,
   },
-  [StoreTheme.MARKET]: {
-    fontDisplay: '"Bricolage Grotesque Variable", ui-sans-serif, sans-serif',
+  [StoreTheme.LABEL]: {
+    fontSans:
+      '"Sofia Sans Variable", "Sofia Fallback", ui-sans-serif, system-ui, sans-serif',
+    fontDisplay:
+      '"Sofia Sans Extra Condensed Variable", "Sofia Condensed Fallback", Impact, sans-serif',
     radius: "1rem",
-    photoRatio: "1 / 1",
+    textChroma: 0.035,
   },
 };
 
 export interface StorePalette {
   background: string;
   foreground: string;
-  card: string;
-  muted: string;
+  /** Painel discreto, com um toque da marca. */
+  surface: string;
   mutedForeground: string;
+  /** A cor escolhida, para áreas grandes. */
+  brand: string;
+  brandForeground: string;
   primary: string;
   primaryForeground: string;
   primaryHover: string;
@@ -73,14 +87,12 @@ export interface StorePalette {
   border: string;
   input: string;
   ring: string;
-  destructive: string;
   success: string;
 }
 
 const TEXT_RATIO = 4.5;
 const SHAPE_RATIO = 3;
-/** Fixas: a pessoa não escolhe. Só a claridade acompanha o fundo. */
-const DESTRUCTIVE = "#b3261e";
+/** Fixa: a pessoa não escolhe. Só a claridade acompanha o fundo. */
 const SUCCESS = "#1d6b45";
 
 function lighten(hex: string, amount: number): string {
@@ -88,28 +100,58 @@ function lighten(hex: string, amount: number): string {
   return fromOklch({ l: l + amount, c, h });
 }
 
-/** Texto com um toque do matiz do fundo; puro quando faltar contraste. */
-function textColor(background: string): string {
+/** Abaixo disso o fundo é neutro e o matiz vem da marca. */
+const NEUTRAL_CHROMA = 0.02;
+
+/** Escuro ou claro, com um toque de matiz; puro quando faltar contraste. */
+function textColor(background: string, hueFrom: string, chroma: number) {
   const pure = bestTextOn(background);
-  const { c, h } = toOklch(background);
+  const { c, h } = toOklch(hueFrom);
   const tinted = fromOklch({
     l: pure === "#000000" ? 0.22 : 0.97,
-    c: Math.min(c, 0.02),
+    c: Math.min(c, chroma),
     h,
   });
   return contrastRatio(tinted, background) >= 7 ? tinted : pure;
 }
 
-/** O tom mais suave que ainda lê bem. Em fundo médio, é a cor do texto. */
-function secondaryText(foreground: string, background: string): string {
+/** O tom mais suave que ainda lê bem no fundo e no painel. */
+function secondaryText(
+  foreground: string,
+  background: string,
+  surface: string,
+): string {
   const toBackground = toOklch(background).l > toOklch(foreground).l ? 1 : -1;
   let chosen = foreground;
   for (let step = 1; step < 100; step += 1) {
     const softer = lighten(foreground, toBackground * step * 0.01);
     if (contrastRatio(softer, background) < 5.5) break;
+    if (contrastRatio(softer, surface) < TEXT_RATIO) break;
     chosen = softer;
   }
   return chosen;
+}
+
+/** Perto do preto o olho distingue menos: o passo precisa ser maior. */
+function stepFor(background: string, step: number): number {
+  return step * (1 + Math.max(0, 0.5 - toOklch(background).l) * 4);
+}
+
+/** Em fundo médio, aproximar do texto tiraria o contraste: afasta. */
+function surfaceColor(
+  background: string,
+  foreground: string,
+  hueFrom: string,
+  towardText: number,
+): string {
+  const { l } = toOklch(background);
+  const { c, h } = toOklch(hueFrom);
+  const step = towardText * stepFor(background, 0.055);
+  const chroma = Math.min(c, hueFrom === background ? c : 0.006);
+  const closer = fromOklch({ l: l + step, c: chroma, h });
+  return contrastRatio(closer, foreground) >= 5.5
+    ? closer
+    : fromOklch({ l: l - step, c: chroma, h });
 }
 
 /** Afasta o botão do texto dele; no preto e no branco puros, aproxima. */
@@ -122,38 +164,52 @@ function hoverColor(primary: string, text: string): string {
 }
 
 /** Todas as cores da loja. Nenhuma escolha deixa o texto ilegível. */
-export function storePalette({
-  primary,
-  background,
-}: StoreColors): StorePalette {
-  const foreground = textColor(background);
-  const primaryForeground = bestTextOn(primary);
+export function storePalette(
+  theme: StoreTheme,
+  { primary: brand, background }: StoreColors,
+): StorePalette {
+  const { textChroma } = THEME_SHAPES[theme];
+  const neutral = toOklch(background).c < NEUTRAL_CHROMA;
+  const hueFrom = neutral ? brand : background;
+  const foreground = textColor(background, hueFrom, textChroma);
   const towardText = toOklch(foreground).l < toOklch(background).l ? -1 : 1;
-  const primaryBorder = nearestShade(primary, background, SHAPE_RATIO);
+  const surface = surfaceColor(background, foreground, hueFrom, towardText);
+  // No Rótulo a marca pinta a página; o botão precisa sobressair dela.
+  const primary = theme === StoreTheme.LABEL ? foreground : brand;
+  const primaryForeground = bestTextOn(primary);
+  const primaryBorder =
+    findShade(primary, (shade) =>
+      [background, surface].every(
+        (back) => contrastRatio(shade, back) >= SHAPE_RATIO,
+      ),
+    ) ?? foreground;
+  const brandText = bestTextOn(brand);
   return {
     background,
     foreground,
-    // Afasta-se do texto, então o contraste sobre ele nunca cai.
-    card: lighten(background, -towardText * 0.03),
-    muted: lighten(background, towardText * 0.04),
-    mutedForeground: secondaryText(foreground, background),
+    surface,
+    mutedForeground: secondaryText(foreground, background, surface),
+    brand,
+    brandForeground:
+      brandText === "#ffffff" ? brandText : textColor(brand, brand, textChroma),
     primary,
     primaryForeground,
     primaryHover: hoverColor(primary, primaryForeground),
     primaryBorder,
-    border: lighten(background, towardText * 0.1),
+    border: lighten(background, towardText * stepFor(background, 0.1)),
     input: nearestShade(background, background, SHAPE_RATIO),
     ring: primaryBorder,
-    destructive: nearestShade(DESTRUCTIVE, background, TEXT_RATIO),
     success: nearestShade(SUCCESS, background, TEXT_RATIO),
   };
 }
 
 /** Tom que se destaca do fundo, ou null se a cor escolhida já se destaca. */
-export function suggestPrimary({
-  primary,
-  background,
-}: StoreColors): string | null {
+export function suggestPrimary(
+  theme: StoreTheme,
+  { primary, background }: StoreColors,
+): string | null {
+  // Lá os botões usam a cor do texto.
+  if (theme === StoreTheme.LABEL) return null;
   const shade = nearestShade(primary, background, SHAPE_RATIO);
   return shade === primary ? null : shade;
 }
@@ -163,14 +219,15 @@ export function storeStyle(
   theme: StoreTheme,
   colors: StoreColors,
 ): Record<`--${string}`, string> {
-  const palette = storePalette(colors);
+  const palette = storePalette(theme, colors);
   const shape = THEME_SHAPES[theme];
   return {
     "--background": palette.background,
     "--foreground": palette.foreground,
-    "--card": palette.card,
-    "--muted": palette.muted,
+    "--surface": palette.surface,
     "--muted-foreground": palette.mutedForeground,
+    "--brand": palette.brand,
+    "--brand-foreground": palette.brandForeground,
     "--primary": palette.primary,
     "--primary-foreground": palette.primaryForeground,
     "--primary-hover": palette.primaryHover,
@@ -178,10 +235,9 @@ export function storeStyle(
     "--border": palette.border,
     "--input": palette.input,
     "--ring": palette.ring,
-    "--destructive": palette.destructive,
     "--success": palette.success,
     "--radius": shape.radius,
+    "--font-sans": shape.fontSans,
     "--font-display": shape.fontDisplay,
-    "--photo-ratio": shape.photoRatio,
   };
 }

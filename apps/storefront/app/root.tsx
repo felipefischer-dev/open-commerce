@@ -1,4 +1,4 @@
-import { storeStyle } from "@open-commerce/shared";
+import { StoreTheme, storeStyle } from "@open-commerce/shared";
 import type { CSSProperties } from "react";
 import {
   isRouteErrorResponse,
@@ -9,8 +9,10 @@ import {
   ScrollRestoration,
   type ShouldRevalidateFunctionArgs,
 } from "react-router";
+import { PageTitle } from "@/components/page-title";
 import { StoreFooter } from "@/components/store-footer";
 import { StoreHeader } from "@/components/store-header";
+import { DISPLAY_FONT_FILES } from "@/lib/fonts";
 import { useStore } from "@/lib/store";
 import { StoreRequests } from "@/requests/store.requests.server";
 import type { Route } from "./+types/root";
@@ -40,12 +42,27 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <meta name="theme-color" content={colors.background} />
+        <meta
+          name="theme-color"
+          content={
+            theme === StoreTheme.LABEL ? colors.primary : colors.background
+          }
+        />
         <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+        {/* No Vite de desenvolvimento o endereço difere do que está no CSS. */}
+        {import.meta.env.PROD ? (
+          <link
+            rel="preload"
+            as="font"
+            type="font/woff2"
+            href={DISPLAY_FONT_FILES[theme]}
+            crossOrigin="anonymous"
+          />
+        ) : null}
         <Meta />
         <Links />
       </head>
-      <body className="flex min-h-dvh flex-col">
+      <body>
         {children}
         <ScrollRestoration />
         <Scripts />
@@ -56,11 +73,24 @@ export function Layout({ children }: { children: React.ReactNode }) {
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <>
+    // Contêiner medido: as margens de --gutter saem da largura dele.
+    <div className="@container flex min-h-dvh flex-col">
+      <a
+        href="#conteudo"
+        className="btn absolute top-2 left-2 z-20 -translate-y-24 focus:translate-y-0"
+      >
+        Ir para o conteúdo
+      </a>
       <StoreHeader />
-      <main className="grow">{children}</main>
+      <main
+        id="conteudo"
+        tabIndex={-1}
+        className="grow pb-16 outline-none lg:pb-24"
+      >
+        {children}
+      </main>
       <StoreFooter />
-    </>
+    </div>
   );
 }
 
@@ -77,20 +107,18 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
 
   return (
     <Shell>
-      <div className="page max-w-prose py-24">
-        <title>{notFound ? "Página não encontrada" : "Erro na loja"}</title>
-        <h1 className="font-display text-3xl font-semibold">
-          {notFound ? "Página não encontrada" : "A página não carregou"}
-        </h1>
-        <p className="mt-3 text-lg text-muted-foreground">
+      <title>{notFound ? "Página não encontrada" : "Erro na loja"}</title>
+      <PageTitle
+        title={notFound ? "Página não encontrada" : "A página não carregou"}
+      />
+      <div className="px-(--gutter) pt-4 label:pt-8">
+        <p className="max-w-prose text-lg text-muted-foreground">
           {notFound
             ? "O endereço pode ter mudado, ou o produto saiu da loja."
             : "Atualize a página em alguns instantes."}
         </p>
-        <a
-          href="/"
-          className="mt-6 inline-flex min-h-11 items-center underline underline-offset-4"
-        >
+        {/* Página inteira: depois de um erro, a navegação interna pode falhar. */}
+        <a href="/produtos" className="mt-7 btn">
           Ver os produtos
         </a>
       </div>
