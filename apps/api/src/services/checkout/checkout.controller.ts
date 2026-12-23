@@ -2,6 +2,7 @@ import type { FastifyRequest } from "fastify";
 import { Controller, GET, POST } from "fastify-decorators";
 import { noStore } from "../../internal/no-store.js";
 import { OrdersService } from "../orders/orders.service.js";
+import { PaymentPageService } from "../payments/payment-page.service.js";
 import {
   orderTokenParamsSchema,
   placeOrderSchema,
@@ -17,7 +18,7 @@ export default class CheckoutController {
   @POST({ url: "/quote" })
   async quote(request: FastifyRequest) {
     const input = quoteSchema.parse(request.body);
-    return CheckoutService.quote(input);
+    return CheckoutService.quote(input, request.ip);
   }
 
   @POST({ url: "/orders" })
@@ -30,6 +31,12 @@ export default class CheckoutController {
   async read(request: FastifyRequest) {
     const { token } = orderTokenParamsSchema.parse(request.params);
     return OrdersService.readByToken(token);
+  }
+
+  @POST({ url: "/orders/:token/payment", options: { onRequest: noStore } })
+  async pay(request: FastifyRequest) {
+    const { token } = orderTokenParamsSchema.parse(request.params);
+    return PaymentPageService.open(token, request.ip);
   }
 
   @GET({ url: "/address/:postalCode" })

@@ -130,14 +130,29 @@ function dropPickupAddress(body: unknown): unknown {
     : body;
 }
 
+/** "carrier:<serviço>". */
+export function isCarrierOption(deliveryOptionId: string): boolean {
+  return deliveryOptionId.startsWith(`${DeliveryMethod.CARRIER}:`);
+}
+
 export const placeOrderSchema = z.preprocess(
   dropPickupAddress,
-  orderFieldsSchema.refine(
-    (order) =>
-      order.address !== null ||
-      order.deliveryOptionId === DeliveryMethod.PICKUP,
-    { path: ["address"], message: "Informe o endereço de entrega" },
-  ),
+  orderFieldsSchema
+    .refine(
+      (order) =>
+        order.address !== null ||
+        order.deliveryOptionId === DeliveryMethod.PICKUP,
+      { path: ["address"], message: "Informe o endereço de entrega" },
+    )
+    .refine(
+      (order) =>
+        order.customer.document !== "" ||
+        !isCarrierOption(order.deliveryOptionId),
+      {
+        path: ["customer", "document"],
+        message: "Informe o CPF ou CNPJ para o envio.",
+      },
+    ),
 );
 
 export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;

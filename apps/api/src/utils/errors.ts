@@ -13,6 +13,19 @@ export function httpError(statusCode: number, message: string): HttpError {
 }
 
 /**
+ * Motivo que pode ir para o log. A mensagem só entra quando é nossa: a de uma
+ * biblioteca pode repetir chave, endereço ou dados de quem comprou.
+ */
+export function failureReason(error: unknown): string {
+  if (error instanceof HttpError) return error.message;
+  if (!(error instanceof Error)) return "erro desconhecido";
+  const code = "code" in error ? error.code : undefined;
+  return typeof code === "string" || typeof code === "number"
+    ? `${error.name} (${code})`
+    : error.name;
+}
+
+/**
  * Repete uma vez a gravação que perdeu a corrida para criar o documento:
  * na segunda tentativa ele já existe.
  */

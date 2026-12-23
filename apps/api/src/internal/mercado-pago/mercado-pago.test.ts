@@ -169,6 +169,15 @@ describe("cliente do Mercado Pago", { concurrency: false }, () => {
       assert.ok(fromMs >= startedAt && fromMs <= finishedAt);
     });
 
+    test("sem endereço de aviso, omite o aviso e a volta automática", async () => {
+      fake.reply({ status: 201, body: page });
+      await createCheckoutPage(config, { ...input, notificationUrl: null });
+      const body = JSON.parse(onlyRequest().body);
+      assert.ok(!("notification_url" in body));
+      assert.ok(!("auto_return" in body));
+      assert.equal(body.back_urls.success, input.returnUrl);
+    });
+
     for (const [cents, reais] of [
       [1990, "19.9"],
       [1005, "10.05"],

@@ -24,6 +24,7 @@ export {
   ORDER_PAYMENT_WINDOW_MINUTES,
   ORDER_STATUS_LABELS,
   OrderCancelReason,
+  OrderEmailKind,
   OrderStatus,
 } from "./order.js";
 export {
