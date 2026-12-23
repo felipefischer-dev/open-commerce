@@ -1,0 +1,105 @@
+import {
+  ProductAvailability,
+  STORE_THEME_COLORS,
+  StoreTheme,
+} from "@open-commerce/shared";
+import type {
+  CatalogImage,
+  CatalogItem,
+  CatalogProduct,
+  Store,
+} from "@/lib/types";
+
+export function image(width: number, height: number, alt = ""): CatalogImage {
+  return {
+    url: `/media/${width}x${height}.webp`,
+    thumbUrl: `/media/${width}x${height}-sm.webp`,
+    width,
+    height,
+    alt,
+  };
+}
+
+/** Loja só com o nome: tudo que é opcional está vazio. */
+export function bareStore(theme = StoreTheme.SHOWCASE): Store {
+  return {
+    name: "Loja da Lia",
+    theme,
+    colors: STORE_THEME_COLORS[theme],
+    document: "",
+    address: "",
+    email: "",
+    whatsapp: "",
+    returnPolicy: "",
+    legalName: "",
+    tagline: "",
+    intro: "",
+    about: "",
+    coverAlt: "",
+    aboutPhotoAlt: "",
+    paymentInfo: "",
+    shippingInfo: "",
+    logo: null,
+    cover: null,
+    aboutPhoto: null,
+  };
+}
+
+export function fullStore(theme = StoreTheme.SHOWCASE): Store {
+  return {
+    ...bareStore(theme),
+    document: "11222333000181",
+    address: "Rua das Flores, 10",
+    email: "oi@loja.com",
+    whatsapp: "11987654321",
+    returnPolicy: "Trocamos o tamanho em até 30 dias.",
+    legalName: "Lia Souza Costura ME",
+    tagline: "Costura sob medida",
+    intro: "Corte e costura em Curitiba.",
+    about: "Comecei em 2016.\n\nHoje somos três.",
+    paymentInfo: "Pix ou cartão",
+    shippingInfo: "Correios",
+    cover: image(1600, 1000),
+    aboutPhoto: image(1200, 800),
+  };
+}
+
+export function item(
+  slug: string,
+  cover: CatalogImage | null = image(1200, 900),
+): CatalogItem {
+  return {
+    slug,
+    name: `Produto ${slug}`,
+    summary: "",
+    specs: [],
+    availability: ProductAvailability.IN_STOCK,
+    productionDays: 2,
+    minPriceCents: 5990,
+    maxPriceCents: 5990,
+    soldOut: false,
+    cover,
+  };
+}
+
+export function items(count: number): CatalogItem[] {
+  return Array.from({ length: count }, (_, index) => item(String(index + 1)));
+}
+
+export function bareProduct(): CatalogProduct {
+  return {
+    slug: "camiseta",
+    name: "Camiseta",
+    description: "",
+    summary: "",
+    specs: [],
+    availability: ProductAvailability.IN_STOCK,
+    productionDays: 0,
+    options: [],
+    variants: [
+      { id: "v1", optionValues: [], priceCents: 5990, available: true },
+    ],
+    images: [],
+    related: [],
+  };
+}

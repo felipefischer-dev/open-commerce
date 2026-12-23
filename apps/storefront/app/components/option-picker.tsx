@@ -15,9 +15,14 @@ export function OptionPicker({
   selected: CatalogVariant;
 }) {
   return product.options.map((option, optionIndex) => (
-    <fieldset key={option.name} className="min-w-0">
-      <legend className="font-medium wrap-anywhere">{option.name}</legend>
-      <div className="mt-2 flex flex-wrap gap-2">
+    <fieldset key={option.name} className="mt-6 min-w-0">
+      <legend className="wrap-anywhere">
+        <span className="font-semibold">{option.name}:</span>{" "}
+        <span className="text-muted-foreground">
+          {selected.optionValues[optionIndex]}
+        </span>
+      </legend>
+      <div className="mt-2.5 flex flex-wrap gap-2">
         {option.values.map((value) => {
           const target = optionTarget(
             product.variants,
@@ -35,9 +40,9 @@ export function OptionPicker({
               preventScrollReset
               aria-current={isSelected ? "true" : undefined}
               className={cn(
-                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border border-input bg-card px-4 py-2 wrap-anywhere",
+                "inline-flex min-h-11 min-w-11 items-center justify-center rounded-action border border-input px-4 py-2 wrap-anywhere",
                 isSelected &&
-                  "border-primary-border font-semibold ring-2 ring-primary-border",
+                  "border-primary-border font-semibold inset-ring inset-ring-primary-border",
                 !target.available &&
                   "border-dashed text-muted-foreground line-through",
               )}

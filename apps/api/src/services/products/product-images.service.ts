@@ -1,18 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { PRODUCT_MAX_IMAGES } from "@open-commerce/shared";
 import { Types } from "mongoose";
-import {
-  assertStorageEnabled,
-  discardObjects,
-  putObject,
-} from "../../infra/storage.js";
-import {
-  type ProcessedImage,
-  processImage,
-} from "../../internal/image-processing.js";
+import { assertStorageEnabled } from "../../infra/storage.js";
+import { discardPhoto, storePhoto } from "../../internal/photo-storage.js";
 import { ProductModel } from "../../models/product.model.js";
 import { httpError } from "../../utils/errors.js";
-import { MEDIA_CONTENT_TYPE, mediaKeys } from "../../utils/media.js";
 import type { ArrangeImagesInput } from "./products.schema.js";
 import {
   type ProductDto,
@@ -28,28 +19,6 @@ function tooManyImages() {
   );
 }
 
-async function uploadBoth(
-  keys: { large: string; thumb: string },
-  image: ProcessedImage,
-): Promise<void> {
-  // Espera os dois envios: apagar com um deles em andamento deixaria sobra.
-  const results = await Promise.allSettled([
-    putObject({
-      key: keys.large,
-      body: image.large,
-      contentType: MEDIA_CONTENT_TYPE,
-    }),
-    putObject({
-      key: keys.thumb,
-      body: image.thumb,
-      contentType: MEDIA_CONTENT_TYPE,
-    }),
-  ]);
-  for (const result of results) {
-    if (result.status === "rejected") throw result.reason;
-  }
-}
-
 /** `readPhoto` só roda depois das conferências que não dependem do arquivo. */
 export async function add(
   productId: string,
@@ -62,12 +31,9 @@ export async function add(
   assertStorageEnabled();
   if (product.images.length >= PRODUCT_MAX_IMAGES) throw tooManyImages();
 
-  const image = await processImage(await readPhoto());
-  const fileId = randomUUID();
-  const keys = mediaKeys(fileId);
+  const photo = await storePhoto(await readPhoto());
 
   try {
-    await uploadBoth(keys, image);
     const updated = await ProductModel.findOneAndUpdate(
       // Sem a última posição ocupada, ainda cabe uma foto.
       {
@@ -78,9 +44,7 @@ export async function add(
         $push: {
           images: {
             _id: new Types.ObjectId(),
-            fileId,
-            width: image.width,
-            height: image.height,
+            ...photo,
             alt: product.name,
           },
         },
@@ -92,7 +56,7 @@ export async function add(
       ? tooManyImages()
       : productNotFound();
   } catch (error) {
-    await discardObjects(Object.values(keys));
+    await discardPhoto(photo.fileId);
     throw error;
   }
 }
@@ -164,7 +128,7 @@ export async function remove(
     ).lean());
   if (!updated) throw httpError(404, "Foto não encontrada");
 
-  await discardObjects(Object.values(mediaKeys(image.fileId)));
+  await discardPhoto(image.fileId);
   return toProduct(updated);
 }
 

@@ -7,26 +7,52 @@ import {
   isValidPhone,
   normalizeDocument,
   normalizePhone,
+  STORE_ABOUT_MAX_LENGTH,
+  STORE_INTRO_MAX_LENGTH,
+  STORE_LEGAL_NAME_MAX_LENGTH,
+  STORE_PAYMENT_INFO_MAX_LENGTH,
+  STORE_SHIPPING_INFO_MAX_LENGTH,
+  STORE_TAGLINE_MAX_LENGTH,
   STORE_THEME_COLORS,
   type StoreColors,
   type StoreTheme,
 } from "@open-commerce/shared";
 import type { Store } from "@/lib/types";
+import type { SaveStorePayload } from "@/requests/store.requests";
 
-/** O que está digitado, ainda sem conferir. */
-export type StoreFormState = Omit<Store, "revision">;
+const count = new Intl.NumberFormat("pt-BR");
+
+/** O que está digitado, ainda sem conferir. As fotos são salvas à parte. */
+export type StoreFormState = Omit<
+  Store,
+  "revision" | "logo" | "cover" | "aboutPhoto"
+>;
 
 export type StoreField =
   | "name"
   | "primary"
   | "background"
+  | "tagline"
+  | "intro"
+  | "coverAlt"
+  | "about"
+  | "aboutPhotoAlt"
+  | "paymentInfo"
+  | "shippingInfo"
+  | "legalName"
   | "document"
   | "address"
   | "email"
   | "whatsapp"
   | "returnPolicy";
 
-export function fromStore({ revision: _, ...store }: Store): StoreFormState {
+export function fromStore({
+  revision: _revision,
+  logo: _logo,
+  cover: _cover,
+  aboutPhoto: _aboutPhoto,
+  ...store
+}: Store): StoreFormState {
   return {
     ...store,
     document: tidyDocument(store.document),
@@ -110,6 +136,16 @@ export function previewColors({ theme, colors }: StoreFormState): StoreColors {
   };
 }
 
+/** Na ordem da tela. */
+const TEXT_LIMITS = [
+  ["tagline", STORE_TAGLINE_MAX_LENGTH],
+  ["intro", STORE_INTRO_MAX_LENGTH],
+  ["about", STORE_ABOUT_MAX_LENGTH],
+  ["paymentInfo", STORE_PAYMENT_INFO_MAX_LENGTH],
+  ["shippingInfo", STORE_SHIPPING_INFO_MAX_LENGTH],
+  ["legalName", STORE_LEGAL_NAME_MAX_LENGTH],
+] as const;
+
 /** Na ordem da tela, para o foco ir ao primeiro erro. */
 export function validateStore(
   state: StoreFormState,
@@ -122,6 +158,11 @@ export function validateStore(
   }
   if (!isHexColor(tidyColor(state.colors.background))) {
     errors.set("background", colorMessage);
+  }
+  for (const [field, max] of TEXT_LIMITS) {
+    if (state[field].trim().length > max) {
+      errors.set(field, `Use até ${count.format(max)} caracteres`);
+    }
   }
   const document = normalizeDocument(state.document);
   if (state.document.trim() !== "" && !isValidDocument(document)) {
@@ -141,6 +182,9 @@ export function validateStore(
 /** O que quem compra procura e a loja ainda não mostra. */
 export function missingInfo(state: StoreFormState): string[] {
   return [
+    state.paymentInfo.trim() === "" && "pagamento",
+    state.shippingInfo.trim() === "" && "frete",
+    state.legalName.trim() === "" && "razão social ou nome completo",
     state.document.trim() === "" && "CPF ou CNPJ",
     state.address.trim() === "" && "endereço",
     state.whatsapp.trim() === "" && state.email.trim() === "" && "contato",
@@ -148,7 +192,37 @@ export function missingInfo(state: StoreFormState): string[] {
   ].filter((item) => item !== false);
 }
 
-export function toPayload(state: StoreFormState, revision: number): Store {
+/** Âncoras das seções da tela. */
+export const STORE_SECTION = {
+  opening: "abertura",
+  story: "historia",
+} as const;
+
+export interface MissingHomeItem {
+  label: string;
+  section: (typeof STORE_SECTION)[keyof typeof STORE_SECTION];
+}
+
+/** O que deixa a página inicial com cara de loja de verdade e ainda falta. */
+export function missingHome(
+  state: StoreFormState,
+  photos: Pick<Store, "cover">,
+): MissingHomeItem[] {
+  const { opening, story } = STORE_SECTION;
+  return [
+    photos.cover === null && { label: "foto de capa", section: opening },
+    state.tagline.trim() === "" && {
+      label: "frase de abertura",
+      section: opening,
+    },
+    state.about.trim() === "" && { label: "história", section: story },
+  ].filter((item) => item !== false);
+}
+
+export function toPayload(
+  state: StoreFormState,
+  revision: number,
+): SaveStorePayload {
   return {
     name: state.name.trim(),
     theme: state.theme,
@@ -158,6 +232,14 @@ export function toPayload(state: StoreFormState, revision: number): Store {
     email: state.email.trim(),
     whatsapp: normalizePhone(state.whatsapp),
     returnPolicy: state.returnPolicy.trim(),
+    legalName: state.legalName.trim(),
+    tagline: state.tagline.trim(),
+    intro: state.intro.trim(),
+    about: state.about.trim(),
+    coverAlt: state.coverAlt.trim(),
+    aboutPhotoAlt: state.aboutPhotoAlt.trim(),
+    paymentInfo: state.paymentInfo.trim(),
+    shippingInfo: state.shippingInfo.trim(),
     revision,
   };
 }

@@ -11,8 +11,8 @@ import { CatalogService } from "./catalog.service.js";
 export default class CatalogController {
   @GET({ url: "/products" })
   async list(request: FastifyRequest) {
-    const { page } = listCatalogSchema.parse(request.query);
-    return CatalogService.list(page);
+    const input = listCatalogSchema.parse(request.query);
+    return CatalogService.list(input);
   }
 
   @GET({ url: "/products/:slug" })

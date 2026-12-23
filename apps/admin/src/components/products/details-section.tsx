@@ -1,3 +1,4 @@
+import { PRODUCT_SUMMARY_MAX_LENGTH } from "@open-commerce/shared";
 import { FormField, TextareaField } from "@/components/form-field";
 import { FormSection } from "@/components/form-section";
 import type { ProductFormApi } from "@/hooks/use-product-form";
@@ -22,9 +23,21 @@ export function DetailsSection({ form }: { form: ProductFormApi }) {
         }}
         {...form.field(FIELD.name)}
       />
+      <FormField
+        label="Resumo"
+        hint="Uma linha, como: Lona encerada e couro. Aparece embaixo do nome na loja."
+        autoComplete="off"
+        maxLength={PRODUCT_SUMMARY_MAX_LENGTH}
+        value={state.summary}
+        onChange={(event) => {
+          const summary = event.target.value;
+          update((current) => ({ ...current, summary }));
+        }}
+        {...form.field(FIELD.summary)}
+      />
       <TextareaField
         label="Descrição"
-        hint="Material, medidas e cuidados ajudam quem está comprando."
+        hint="Conte para que serve e o que tem de especial. Medidas e material vão na ficha."
         maxLength={DESCRIPTION_MAX_LENGTH}
         value={state.description}
         onChange={(event) => {
