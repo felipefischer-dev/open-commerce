@@ -21,6 +21,7 @@ import type { ProductDto } from "../products/products.service.js";
 import type { OrderDto, OrderPageDto } from "./orders.service.js";
 
 const UNKNOWN_ID = "0".repeat(24);
+const PIX = { id: "123", method: "pix", amountCents: 5990 };
 const {
   AWAITING_PAYMENT,
   PAID,
@@ -37,6 +38,7 @@ const ADMIN_ROUTES = [
   ["GET", "/orders"],
   ["GET", `/orders/${UNKNOWN_ID}`],
   ["PUT", `/orders/${UNKNOWN_ID}/status`],
+  ["GET", "/integrations"],
 ] as const;
 
 describe("pedidos no painel", { concurrency: false }, () => {
@@ -48,7 +50,8 @@ describe("pedidos no painel", { concurrency: false }, () => {
   before(async () => {
     shop = await startShop();
     const { OrdersService } = await import("./orders.service.js");
-    ({ sweep, markPaid } = OrdersService);
+    sweep = OrdersService.sweep;
+    markPaid = (id) => OrdersService.markPaid(id, PIX);
   });
 
   beforeEach(async () => {
@@ -102,7 +105,8 @@ describe("pedidos no painel", { concurrency: false }, () => {
     assert.equal(await shop.countReservations(product.id), reservations);
   }
 
-  const inTwoHours = () => new Date(Date.now() + 2 * 60 * 60_000);
+  /** Passa até do prazo de quem tem página e não pôde ser consultado. */
+  const inEightHours = () => new Date(Date.now() + 8 * 60 * 60_000);
 
   const byCourier = () => ({
     deliveryOptionId: `courier:${tierId}`,
@@ -168,7 +172,7 @@ describe("pedidos no painel", { concurrency: false }, () => {
     assert.equal(delivered.trackingCode, "BR2");
   });
 
-  test("cancelar devolve o estoque; pago não cancela por aqui", async () => {
+  test("cancelar devolve o estoque; pago só com o dinheiro de volta", async () => {
     const product = await shop.createProduct();
     const first = await shop.placeOrder([product]);
     const canceled = await move(first.id, AWAITING_PAYMENT, CANCELED);
@@ -182,11 +186,9 @@ describe("pedidos no painel", { concurrency: false }, () => {
     assert.equal(skip.statusCode, 409);
     await markPaid(second.id);
     const paid = await advance(second.id, PAID, CANCELED);
-    assert.equal(paid.statusCode, 409);
-    assert.equal(
-      paid.json().message,
-      "Para cancelar um pedido pago, é preciso devolver o dinheiro.",
-    );
+    // Esse pagamento não existe no Mercado Pago, que recusa a devolução.
+    assert.equal(paid.statusCode, 502);
+    assert.equal((await readOrder(second.id)).status, PAID);
     const stale = await advance(second.id, AWAITING_PAYMENT, CANCELED);
     assert.equal(stale.statusCode, 409);
     assert.match(stale.json().message, /^Este pedido mudou\. Recarregue/);
@@ -203,6 +205,7 @@ describe("pedidos no painel", { concurrency: false }, () => {
   test("a varredura expira só o que venceu", async () => {
     const product = await shop.createProduct();
     const { id, token } = await shop.placeOrder([product]);
+    await write(id, { paymentUrl: null });
     const paid = await shop.placeOrder([product]);
     await markPaid(paid.id);
     await sweep();
@@ -220,7 +223,7 @@ describe("pedidos no painel", { concurrency: false }, () => {
   test("devolver duas vezes e varrer em paralelo devolve uma vez", async () => {
     const product = await shop.createProduct();
     const { id } = await shop.placeOrder([product]);
-    await Promise.all([sweep(inTwoHours()), sweep(inTwoHours())]);
+    await Promise.all([sweep(inEightHours()), sweep(inEightHours())]);
     await expectStock(product, 3, 0);
     const { OrderStockService } = await import("./order-stock.service.js");
     const order = await row(id);
@@ -271,7 +274,7 @@ describe("pedidos no painel", { concurrency: false }, () => {
       assert.equal(await markPaid(id), true);
     });
     try {
-      await sweep(inTwoHours());
+      await sweep(inEightHours());
       assert.ok(interleaved.ran());
     } finally {
       interleaved.restore();
@@ -417,7 +420,7 @@ describe("pedidos no painel", { concurrency: false }, () => {
     );
     const log = mock.method(console, "error", () => {});
     try {
-      await sweep(inTwoHours());
+      await sweep(inEightHours());
       assert.ok(log.mock.callCount() > 0);
     } finally {
       log.mock.restore();

@@ -5,13 +5,18 @@ import {
   ProductAvailability,
   ProductStatus,
 } from "@open-commerce/shared";
-import { paymentConfig } from "../../infra/env.js";
+import { freightConfig, paymentConfig } from "../../infra/env.js";
 import { createIpThrottle } from "../../internal/ip-throttle.js";
 import {
   createPostalCodeLookup,
   type PostalAddress,
 } from "../../internal/postal-code.js";
-import { type Product, ProductModel } from "../../models/product.model.js";
+import {
+  type Product,
+  ProductModel,
+  type ProductPackage,
+} from "../../models/product.model.js";
+import { HttpError, httpError } from "../../utils/errors.js";
 import { mediaUrls } from "../../utils/media.js";
 import { slugify } from "../../utils/text.js";
 import {
@@ -19,6 +24,7 @@ import {
   DeliverySettingsService,
 } from "../delivery-settings/delivery-settings.service.js";
 import { StoreService } from "../store/store.service.js";
+import { quoteCarriers } from "./carrier-quotes.js";
 import type {
   CartItemInput,
   DestinationInput,
@@ -48,7 +54,7 @@ export interface CheckoutItemDto {
 }
 
 export interface DeliveryOptionDto {
-  /** "pickup", "courier_arranged", "courier:<tierId>". */
+  /** "pickup", "courier_arranged", "courier:<tierId>", "carrier:<serviceId>". */
   id: string;
   method: DeliveryMethod;
   name: string;
@@ -68,6 +74,8 @@ export interface CheckoutQuoteDto {
   /** O maior prazo entre os itens OK. */
   productionDays: number;
   deliveryOptions: DeliveryOptionDto[];
+  /** A transportadora atenderia, mas o cálculo do frete falhou. */
+  carrierFailed: boolean;
 }
 
 /** Item conferido, com o que o pedido grava e a resposta pública não mostra. */
@@ -75,10 +83,15 @@ export interface PricedItem {
   item: CheckoutItemDto;
   productId: string;
   reserved: boolean;
+  /** null: sem as medidas, a transportadora não calcula. */
+  package: ProductPackage | null;
 }
 
-export interface PricedCart extends Omit<CheckoutQuoteDto, "items"> {
+export interface PricedCart
+  extends Omit<CheckoutQuoteDto, "items" | "carrierFailed"> {
   lines: PricedItem[];
+  /** Por que o cálculo do frete falhou, quando falhou. */
+  carrierError: HttpError | null;
 }
 
 type ProductLean = Pick<
@@ -92,6 +105,7 @@ type ProductLean = Pick<
   | "options"
   | "variants"
   | "images"
+  | "package"
 > & { _id: unknown };
 
 function priceItem(
@@ -129,7 +143,12 @@ function priceItem(
     item.status = enough ? CartItemStatus.OK : CartItemStatus.NOT_ENOUGH;
     item.maxQuantity = enough ? null : variant.stock;
   }
-  return { item, productId: String(product?._id ?? ""), reserved };
+  return {
+    item,
+    productId: String(product?._id ?? ""),
+    reserved,
+    package: product?.package ?? null,
+  };
 }
 
 function listDeliveryOptions(
@@ -182,15 +201,74 @@ function listDeliveryOptions(
   return options;
 }
 
-/** Confere preço, estoque e entrega com os dados de agora. */
-export async function priceCart({
-  items,
-  destination,
-}: QuoteInput): Promise<PricedCart> {
+/** Uma falha aqui não derruba o resto do orçamento. */
+async function listCarrierOptions(
+  { carrier }: DeliverySettingsDto,
+  destination: DestinationInput | null,
+  lines: readonly PricedItem[],
+  ip: string,
+): Promise<{ options: DeliveryOptionDto[]; error: HttpError | null }> {
+  const none = { options: [], error: null };
+  if (freightConfig === null || !carrier.enabled || !destination) return none;
+  const items = lines.flatMap(({ item, package: box }) =>
+    box === null
+      ? []
+      : [
+          {
+            id: item.variantId,
+            quantity: item.quantity,
+            unitPriceCents: item.unitPriceCents,
+            weightGrams: box.weightGrams,
+            widthCm: box.widthCm,
+            heightCm: box.heightCm,
+            lengthCm: box.lengthCm,
+          },
+        ],
+  );
+  // Calcular só parte dos itens daria um frete menor que o de verdade.
+  if (items.length === 0 || items.length < lines.length) return none;
+
+  try {
+    const quotes = await quoteCarriers(
+      {
+        fromPostalCode: carrier.originPostalCode,
+        toPostalCode: destination.postalCode,
+        items,
+      },
+      ip,
+    );
+    const options = quotes.map((quote) => ({
+      id: `${DeliveryMethod.CARRIER}:${quote.serviceId}`,
+      method: DeliveryMethod.CARRIER,
+      name: `${quote.company} ${quote.name}`,
+      description: "",
+      priceCents: quote.priceCents,
+      days: quote.days,
+    }));
+    return { options, error: null };
+  } catch (error) {
+    return {
+      options: [],
+      error:
+        error instanceof HttpError
+          ? error
+          : httpError(502, "Não deu para calcular o frete. Tente de novo."),
+    };
+  }
+}
+
+/**
+ * Confere preço, estoque e entrega com os dados de agora. `withCarrier` falso
+ * poupa o cálculo do frete de quem já escolheu outra entrega.
+ */
+export async function priceCart(
+  { items, destination }: QuoteInput,
+  { ip, withCarrier }: { ip: string; withCarrier: boolean },
+): Promise<PricedCart> {
   const [products, settings, store] = await Promise.all([
     ProductModel.find({ slug: { $in: items.map(({ slug }) => slug) } })
       .select(
-        "slug name status availability priceCents productionDays options variants images",
+        "slug name status availability priceCents productionDays options variants images package",
       )
       .lean(),
     DeliverySettingsService.read(),
@@ -199,12 +277,19 @@ export async function priceCart({
   const bySlug = new Map(products.map((product) => [product.slug, product]));
   const lines = items.map((item) => priceItem(item, bySlug.get(item.slug)));
   const ok = lines.filter(({ item }) => item.status === CartItemStatus.OK);
+  const carrier = await listCarrierOptions(
+    settings,
+    withCarrier ? destination : null,
+    ok,
+    ip,
+  );
 
   return {
     enabled:
       paymentConfig !== null &&
       (settings.pickup.enabled ||
         settings.courier.enabled ||
+        (settings.carrier.enabled && freightConfig !== null) ||
         (settings.courierArranged.enabled && store.whatsapp !== "")),
     lines,
     subtotalCents: ok.reduce(
@@ -215,17 +300,27 @@ export async function priceCart({
       0,
       ...ok.map(({ item }) => bySlug.get(item.slug)?.productionDays ?? 0),
     ),
-    deliveryOptions: listDeliveryOptions(
-      settings,
-      destination,
-      store.whatsapp !== "",
-    ),
+    deliveryOptions: [
+      ...listDeliveryOptions(settings, destination, store.whatsapp !== ""),
+      ...carrier.options,
+    ],
+    carrierError: carrier.error,
   };
 }
 
-export async function quote(input: QuoteInput): Promise<CheckoutQuoteDto> {
-  const { lines, ...cart } = await priceCart(input);
-  return { ...cart, items: lines.map(({ item }) => item) };
+export async function quote(
+  input: QuoteInput,
+  ip: string,
+): Promise<CheckoutQuoteDto> {
+  const { lines, carrierError, ...cart } = await priceCart(input, {
+    ip,
+    withCarrier: true,
+  });
+  return {
+    ...cart,
+    items: lines.map(({ item }) => item),
+    carrierFailed: carrierError !== null,
+  };
 }
 
 export async function findAddress(

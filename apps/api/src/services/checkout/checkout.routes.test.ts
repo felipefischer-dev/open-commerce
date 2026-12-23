@@ -309,7 +309,7 @@ describe("compra sem conta", { concurrency: false }, () => {
       note: "Portão azul",
     });
     assert.equal(placed.number, 1001);
-    assert.equal(placed.paymentUrl, null);
+    assert.match(placed.paymentUrl ?? "", /^https:\/\/www\.mercadopago/);
     assert.match(placed.token, /^[\w-]{43}$/);
 
     const response = await shop.visit(`/checkout/orders/${placed.token}`);
@@ -326,6 +326,7 @@ describe("compra sem conta", { concurrency: false }, () => {
       "number",
       "paymentUrl",
       "productionDays",
+      "refunded",
       "status",
       "subtotalCents",
       "totalCents",
@@ -616,7 +617,14 @@ describe("compra sem conta", { concurrency: false }, () => {
     assert.equal((await order([product], third)).statusCode, 200);
 
     const { OrdersService } = await import("../orders/orders.service.js");
-    assert.equal(await OrdersService.markPaid(id), true);
+    assert.equal(
+      await OrdersService.markPaid(id, {
+        id: "1",
+        method: "pix",
+        amountCents: 5990,
+      }),
+      true,
+    );
     await shop.placeOrder([product], customer("ana@example.com"));
   });
 

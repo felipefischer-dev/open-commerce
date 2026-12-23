@@ -2,18 +2,31 @@ import {
   type DeliveryMethod,
   nextOrderStatus,
   OrderCancelReason,
+  OrderEmailKind,
   OrderStatus,
 } from "@open-commerce/shared";
 import { Types } from "mongoose";
+import type { GatewayPayment } from "../../internal/mercado-pago/mercado-pago.js";
 import { type Order, OrderModel } from "../../models/order.model.js";
 import { ProductModel } from "../../models/product.model.js";
 import { httpError } from "../../utils/errors.js";
+import { PaymentsService } from "../payments/payments.service.js";
+import { OrderEmailsService } from "./order-emails.service.js";
 import { OrderStockService } from "./order-stock.service.js";
 import type { AdvanceOrderInput, ListOrdersInput } from "./orders.schema.js";
 
 const PAGE_SIZE = 20;
 /** Tempo de sobra para um pedido terminar de ser criado. */
 const UNPLACED_LIMIT_MS = 10 * 60_000;
+/** Com o Mercado Pago fora do ar, até quando o pedido segura o estoque. */
+const UNCHECKED_LIMIT_MS = 6 * 60 * 60_000;
+
+/** Pagos que ainda não saíram da loja: dá para cancelar devolvendo o dinheiro. */
+const CANCELABLE_PAID: readonly OrderStatus[] = [
+  OrderStatus.PAID,
+  OrderStatus.PREPARING,
+  OrderStatus.READY,
+];
 
 export interface OrderAddressDto {
   postalCode: string;
@@ -54,7 +67,18 @@ export interface PublicOrderDto {
   address: OrderAddressDto | null;
   trackingCode: string;
   paymentUrl: string | null;
+  /** O dinheiro foi devolvido. */
+  refunded: boolean;
   history: { status: OrderStatus; at: string }[];
+}
+
+export interface OrderPaymentDto {
+  id: string;
+  method: string;
+  amountCents: number;
+  paidAt: string;
+  refundedAt: string | null;
+  chargedBack: boolean;
 }
 
 export interface OrderDto extends PublicOrderDto {
@@ -62,6 +86,7 @@ export interface OrderDto extends PublicOrderDto {
   token: string;
   customer: { name: string; email: string; phone: string; document: string };
   note: string;
+  payment: OrderPaymentDto | null;
 }
 
 export interface OrderSummaryDto {
@@ -137,6 +162,7 @@ function toPublicOrder(row: OrderLean): PublicOrderDto {
       : null,
     trackingCode: row.trackingCode,
     paymentUrl: row.paymentUrl,
+    refunded: Boolean(row.payment?.refundedAt),
     history: row.history.map(({ status, at }) => ({
       status,
       at: at.toISOString(),
@@ -145,7 +171,7 @@ function toPublicOrder(row: OrderLean): PublicOrderDto {
 }
 
 function toOrder(row: OrderLean): OrderDto {
-  const { customer } = row;
+  const { customer, payment } = row;
   return {
     ...toPublicOrder(row),
     id: String(row._id),
@@ -157,6 +183,16 @@ function toOrder(row: OrderLean): OrderDto {
       document: customer.document,
     },
     note: row.note,
+    payment: payment
+      ? {
+          id: payment.id,
+          method: payment.method,
+          amountCents: payment.amountCents,
+          paidAt: payment.paidAt.toISOString(),
+          refundedAt: payment.refundedAt?.toISOString() ?? null,
+          chargedBack: payment.chargedBack,
+        }
+      : null,
   };
 }
 
@@ -278,17 +314,76 @@ function checkTransition(
 ): void {
   if (to === OrderStatus.CANCELED) {
     if (from === OrderStatus.AWAITING_PAYMENT) return;
+    if (CANCELABLE_PAID.includes(from)) return;
     throw httpError(
       409,
       from === OrderStatus.CANCELED
         ? "Este pedido já está cancelado."
-        : "Para cancelar um pedido pago, é preciso devolver o dinheiro.",
+        : "Este pedido já saiu da loja e não pode mais ser cancelado.",
     );
   }
   if (to !== nextOrderStatus(from, method)) {
     throw httpError(409, "Este pedido não pode ir para essa situação.");
   }
 }
+
+/**
+ * Cancela um pedido pago cujo dinheiro já voltou. `null` quando ele não está
+ * mais em uma situação que permita: já cancelado ou já enviado.
+ */
+export async function cancelRefunded(
+  orderId: string,
+  paymentId: string,
+  reason: OrderCancelReason,
+): Promise<OrderLean | null> {
+  const now = new Date();
+  const canceled = await OrderModel.findOneAndUpdate(
+    {
+      _id: orderId,
+      status: { $in: CANCELABLE_PAID },
+      "payment.id": paymentId,
+      ...placed,
+    },
+    {
+      $set: {
+        status: OrderStatus.CANCELED,
+        cancelReason: reason,
+        "payment.refundedAt": now,
+      },
+      $push: {
+        history: { status: OrderStatus.CANCELED, at: now },
+        ...OrderEmailsService.queued(now, OrderEmailKind.CANCELED),
+      },
+    },
+    { returnDocument: "after" },
+  ).lean();
+  if (canceled) await finishStock(canceled);
+  return canceled;
+}
+
+/** Devolve o dinheiro antes: se for recusado, o pedido fica como está. */
+async function cancelPaid(id: string, from: OrderStatus): Promise<OrderDto> {
+  const paymentId = await PaymentsService.refundOrder(id, from);
+  const canceled = await cancelRefunded(id, paymentId, OrderCancelReason.STORE);
+  if (canceled) return toOrder(canceled);
+
+  const current = await OrderModel.findOne({ _id: id, ...placed }).lean();
+  if (!current) throw orderNotFound();
+  // Um clique repetido ou o aviso do Mercado Pago cancelou primeiro.
+  if (current.status === OrderStatus.CANCELED) return toOrder(current);
+  await PaymentsService.recordRefund(id, paymentId);
+  throw httpError(
+    409,
+    "O dinheiro foi devolvido, mas o pedido já tinha saído da loja. Recarregue para ver a situação atual.",
+  );
+}
+
+/** O e-mail que a mudança pelo painel manda a quem comprou. */
+const EMAIL_BY_STATUS: Partial<Record<OrderStatus, OrderEmailKind>> = {
+  [OrderStatus.READY]: OrderEmailKind.READY,
+  [OrderStatus.SHIPPED]: OrderEmailKind.SHIPPED,
+  [OrderStatus.CANCELED]: OrderEmailKind.CANCELED,
+};
 
 export async function advance(
   id: string,
@@ -309,7 +404,12 @@ export async function advance(
   if (to !== OrderStatus.SHIPPED && trackingCode) {
     throw httpError(400, "O código de rastreio só entra em pedido enviado");
   }
+  if (to === OrderStatus.CANCELED && from !== OrderStatus.AWAITING_PAYMENT) {
+    return cancelPaid(id, from);
+  }
 
+  const now = new Date();
+  const email = EMAIL_BY_STATUS[to];
   const updated = await OrderModel.findOneAndUpdate(
     { _id: id, status: from, ...placed },
     {
@@ -324,7 +424,12 @@ export async function advance(
       },
       ...(correction
         ? {}
-        : { $push: { history: { status: to, at: new Date() } } }),
+        : {
+            $push: {
+              history: { status: to, at: now },
+              ...(email ? OrderEmailsService.queued(now, email) : {}),
+            },
+          }),
     },
     { returnDocument: "after" },
   ).lean();
@@ -334,33 +439,77 @@ export async function advance(
 }
 
 /** Falso quando o pedido não esperava pagamento: já pago ou já cancelado. */
-export async function markPaid(orderId: string): Promise<boolean> {
+export async function markPaid(
+  orderId: string,
+  payment: Pick<GatewayPayment, "id" | "method" | "amountCents">,
+): Promise<boolean> {
   const now = new Date();
   const result = await OrderModel.updateOne(
     { _id: orderId, status: OrderStatus.AWAITING_PAYMENT, ...placed },
     {
-      $set: { status: OrderStatus.PAID, paidAt: now },
-      $push: { history: { status: OrderStatus.PAID, at: now } },
+      $set: {
+        status: OrderStatus.PAID,
+        paidAt: now,
+        payment: {
+          id: payment.id,
+          method: payment.method,
+          amountCents: payment.amountCents,
+          paidAt: now,
+          refundedAt: null,
+          chargedBack: false,
+        },
+        nextPaymentCheckAt: null,
+      },
+      $push: {
+        history: { status: OrderStatus.PAID, at: now },
+        ...OrderEmailsService.queued(
+          now,
+          OrderEmailKind.PAID,
+          OrderEmailKind.NEW_ORDER,
+        ),
+      },
     },
   );
   return result.modifiedCount === 1;
 }
 
+/**
+ * Com página de pagamento, alguém pode ter pago no último minuto: só vence
+ * depois de uma consulta feita com folga, ou quando já esperou demais por ela.
+ */
+function expirable(now: Date) {
+  return {
+    status: OrderStatus.AWAITING_PAYMENT,
+    expiresAt: { $lte: now },
+    ...placed,
+    $or: [
+      { paymentUrl: null },
+      { expiresAt: { $lte: new Date(now.getTime() - UNCHECKED_LIMIT_MS) } },
+      {
+        $expr: {
+          $gte: [
+            "$paymentCheckedAt",
+            { $add: ["$expiresAt", PaymentsService.LATE_PAYMENT_MS] },
+          ],
+        },
+      },
+    ],
+  };
+}
+
 async function expire(orderId: Types.ObjectId, now: Date): Promise<void> {
   // O pagamento pode ter chegado depois da busca.
   const canceled = await OrderModel.findOneAndUpdate(
-    {
-      _id: orderId,
-      status: OrderStatus.AWAITING_PAYMENT,
-      expiresAt: { $lte: now },
-      ...placed,
-    },
+    { _id: orderId, ...expirable(now) },
     {
       $set: {
         status: OrderStatus.CANCELED,
         cancelReason: OrderCancelReason.PAYMENT_EXPIRED,
       },
-      $push: { history: { status: OrderStatus.CANCELED, at: now } },
+      $push: {
+        history: { status: OrderStatus.CANCELED, at: now },
+        ...OrderEmailsService.queued(now, OrderEmailKind.CANCELED),
+      },
     },
     { returnDocument: "after" },
   ).lean();
@@ -424,13 +573,7 @@ async function findOrphans(limit: Date) {
  */
 export async function sweep(now = new Date()): Promise<void> {
   const unplacedLimit = new Date(now.getTime() - UNPLACED_LIMIT_MS);
-  const expired = await OrderModel.find({
-    status: OrderStatus.AWAITING_PAYMENT,
-    expiresAt: { $lte: now },
-    ...placed,
-  })
-    .select("_id")
-    .lean();
+  const expired = await OrderModel.find(expirable(now)).select("_id").lean();
   await forEachOrder(expired, "expirar", ({ _id }) => expire(_id, now));
 
   const unsettled = await OrderModel.find({

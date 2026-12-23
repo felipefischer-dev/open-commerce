@@ -39,7 +39,8 @@ export interface CheckoutPageInput {
   payer: { name: string; email: string };
   /** O mesmo endereço para aprovado, pendente e recusado. */
   returnUrl: string;
-  notificationUrl: string;
+  /** null quando a loja não tem https: o Mercado Pago não aceita o aviso. */
+  notificationUrl: string | null;
   expiresAt: Date;
 }
 
@@ -256,8 +257,13 @@ export async function createCheckoutPage(
         pending: input.returnUrl,
         failure: input.returnUrl,
       },
-      auto_return: "approved",
-      notification_url: input.notificationUrl,
+      // A volta automática também exige https.
+      ...(input.notificationUrl === null
+        ? {}
+        : {
+            auto_return: "approved",
+            notification_url: input.notificationUrl,
+          }),
       payment_methods: { excluded_payment_types: EXCLUDED_PAYMENT_TYPES },
       expires: true,
       expiration_date_from: toIsoWithOffset(new Date()),

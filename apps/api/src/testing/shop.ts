@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import type { Writable } from "node:stream";
+import { mock } from "node:test";
 import {
   DeliveryMethod,
   ProductStatus,
@@ -10,13 +11,26 @@ import {
 import type { FastifyInstance } from "fastify";
 import { MongoMemoryServer } from "mongodb-memory-server-core";
 import mongoose, { Types } from "mongoose";
+import {
+  type FakeMercadoPago,
+  startFakeMercadoPago,
+} from "../internal/mercado-pago/fake-mercado-pago.js";
 import type { PlacedOrderDto } from "../services/checkout/place-order.service.js";
 import type { SaveDeliverySettingsInput } from "../services/delivery-settings/delivery-settings.schema.js";
 import type { DeliverySettingsDto } from "../services/delivery-settings/delivery-settings.service.js";
 import type { ProductDto } from "../services/products/products.service.js";
 import { type ApiClient, apiClient, productInput } from "./api-client.js";
+import {
+  type FakeMelhorEnvio,
+  startFakeMelhorEnvio,
+} from "./fake-melhor-envio.js";
+import { type FakeSmtp, startFakeSmtp } from "./fake-smtp.js";
 
 export const JWT_SECRET = "segredo-so-para-os-testes-da-api-1234";
+
+export const WEBHOOK_SECRET = "segredo-de-teste";
+export const MERCADO_PAGO_TOKEN = "chave-de-teste";
+export const MELHOR_ENVIO_TOKEN = "chave-do-frete";
 
 export const ADDRESS = {
   postalCode: "80000-000",
@@ -63,6 +77,9 @@ function firstVariant(product: ProductDto) {
 export interface Shop {
   app: FastifyInstance;
   api: ApiClient;
+  mercadoPago: FakeMercadoPago;
+  melhorEnvio: FakeMelhorEnvio;
+  smtp: FakeSmtp;
   userId: string;
   /** Apaga os dados e liga as entregas de novo. */
   reset(): Promise<DeliverySettingsDto>;
@@ -81,21 +98,63 @@ export interface Shop {
   stop(): Promise<void>;
 }
 
-/** API completa para os testes de venda, com ou sem o Mercado Pago. */
+/**
+ * Leva os serviços de fora para os de teste, sem uma variável de ambiente que
+ * poderia mandar as chaves a outro lugar. O resto só sai para a própria máquina.
+ */
+function redirectFetch(targets: Record<string, string>) {
+  const { fetch } = globalThis;
+  return mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, init?: RequestInit) => {
+      const { origin, hostname } = new URL(url);
+      const target = targets[origin];
+      if (target === undefined && hostname !== "127.0.0.1") {
+        throw new Error(`Teste tentou acessar ${origin}`);
+      }
+      return fetch(target ? url.replace(origin, target) : url, init);
+    },
+  );
+}
+
+/** API completa para os testes de venda; cada integração liga à parte. */
 export async function startShop({
   payments = true,
+  freight = false,
+  mail = false,
+  storeUrl = "https://loja.example.com/",
   logStream,
 }: {
   payments?: boolean;
+  freight?: boolean;
+  mail?: boolean;
+  storeUrl?: string;
   logStream?: Writable;
 } = {}): Promise<Shop> {
+  // Primeiro: se o banco não subir, nada fica aberto segurando o processo.
   const mongo = await MongoMemoryServer.create();
+  const mercadoPago = await startFakeMercadoPago();
+  const melhorEnvio = await startFakeMelhorEnvio();
+  const smtp = await startFakeSmtp();
+  const redirected = redirectFetch({
+    "https://api.mercadopago.com": mercadoPago.url,
+    "https://melhorenvio.com.br": melhorEnvio.url,
+  });
   process.env.MONGODB_URI = mongo.getUri("test");
   process.env.JWT_SECRET = JWT_SECRET;
   process.env.NODE_ENV = "test";
-  process.env.MERCADO_PAGO_ACCESS_TOKEN = payments ? "chave-de-teste" : "";
-  process.env.MERCADO_PAGO_WEBHOOK_SECRET = payments ? "segredo-de-teste" : "";
-  process.env.STORE_URL = "https://loja.example.com/";
+  process.env.MERCADO_PAGO_ACCESS_TOKEN = payments ? MERCADO_PAGO_TOKEN : "";
+  process.env.MERCADO_PAGO_WEBHOOK_SECRET = payments ? WEBHOOK_SECRET : "";
+  process.env.STORE_URL = storeUrl;
+  process.env.MELHOR_ENVIO_TOKEN = freight ? MELHOR_ENVIO_TOKEN : "";
+  process.env.MELHOR_ENVIO_EMAIL = freight ? "contato@example.com" : "";
+  process.env.MELHOR_ENVIO_SANDBOX = "";
+  process.env.SMTP_HOST = mail ? "127.0.0.1" : "";
+  process.env.SMTP_PORT = String(smtp.port);
+  process.env.SMTP_FROM = mail ? "pedidos@example.com" : "";
+  process.env.SMTP_USER = "";
+  process.env.SMTP_PASSWORD = "";
   // O env é lido na importação, então o servidor só entra depois.
   const { buildServer } = await import("../infra/server.js");
   const app = await buildServer({ logStream });
@@ -145,11 +204,17 @@ export async function startShop({
   return {
     app,
     api,
+    mercadoPago,
+    melhorEnvio,
+    smtp,
     userId,
     post,
     orderBody,
     visit: async (url) => app.inject({ method: "GET", url }),
     async reset() {
+      mercadoPago.reset();
+      melhorEnvio.reset();
+      smtp.reset();
       const collections = await mongoose.connection.listCollections();
       await Promise.all(
         collections
@@ -205,6 +270,8 @@ export async function startShop({
     async stop() {
       await app.close();
       await mongo.stop();
+      redirected.mock.restore();
+      await Promise.all([mercadoPago.stop(), melhorEnvio.stop(), smtp.stop()]);
     },
   };
 }

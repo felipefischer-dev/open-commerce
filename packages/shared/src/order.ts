@@ -22,6 +22,19 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 export enum OrderCancelReason {
   PAYMENT_EXPIRED = "payment_expired",
   STORE = "store",
+  /** O dinheiro voltou sem o cancelamento ter passado pelo painel. */
+  REFUNDED = "refunded",
+}
+
+/** E-mails que um pedido manda. */
+export enum OrderEmailKind {
+  RECEIVED = "received",
+  PAID = "paid",
+  /** O único que vai para a loja. */
+  NEW_ORDER = "new_order",
+  READY = "ready",
+  SHIPPED = "shipped",
+  CANCELED = "canceled",
 }
 
 /** Como o pedido chega a quem comprou. */

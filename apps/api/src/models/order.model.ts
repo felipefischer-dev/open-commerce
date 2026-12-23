@@ -1,6 +1,7 @@
 import {
   DeliveryMethod,
   OrderCancelReason,
+  OrderEmailKind,
   OrderStatus,
 } from "@open-commerce/shared";
 import {
@@ -111,6 +112,44 @@ export class OrderEvent {
   public at!: Date;
 }
 
+/** O pagamento que vale para o pedido, lido do Mercado Pago. */
+export class OrderPayment {
+  /** O número do pagamento no Mercado Pago. */
+  @prop({ type: () => String, required: true })
+  public id!: string;
+
+  /** "pix", "credit_card"…; como veio. */
+  @prop({ type: () => String, default: "" })
+  public method!: string;
+
+  @prop({ type: () => Number, required: true })
+  public amountCents!: number;
+
+  /** Quando a API soube do pagamento. */
+  @prop({ type: () => Date, required: true })
+  public paidAt!: Date;
+
+  @prop({ type: () => Date, default: null })
+  public refundedAt!: Date | null;
+
+  /** Quem comprou contestou a cobrança no cartão. */
+  @prop({ type: () => Boolean, default: false })
+  public chargedBack!: boolean;
+}
+
+/** E-mail na fila; sai dela quando é enviado ou quando desiste. */
+export class OrderEmail {
+  @prop({ type: () => String, required: true, enum: OrderEmailKind })
+  public kind!: OrderEmailKind;
+
+  @prop({ type: () => Number, required: true })
+  public attempts!: number;
+
+  /** Antes disso ninguém tenta: ou espera a vez, ou alguém está enviando. */
+  @prop({ type: () => Date, required: true })
+  public nextAt!: Date;
+}
+
 @index({ token: 1 }, { unique: true })
 @index({ idempotencyKey: 1 }, { unique: true })
 // Pedidos ainda sem número não disputam o índice.
@@ -135,6 +174,8 @@ export class OrderEvent {
 @index({ stockSettled: 1, status: 1 })
 @index({ placedAt: 1, createdAt: 1 })
 @index({ "customer.email": 1, status: 1 })
+@index({ nextPaymentCheckAt: 1 })
+@index({ "emails.nextAt": 1 })
 @modelOptions({
   schemaOptions: { timestamps: true, collection: "orders" },
 })
@@ -214,6 +255,21 @@ export class Order extends TimeStamps {
 
   @prop({ type: () => String, default: null })
   public paymentUrl!: string | null;
+
+  /** Pedidos antigos não têm este campo nem os três seguintes. */
+  @prop({ type: () => OrderPayment, _id: false, default: null })
+  public payment!: OrderPayment | null;
+
+  /** Última consulta ao Mercado Pago que deu certo. */
+  @prop({ type: () => Date, default: null })
+  public paymentCheckedAt!: Date | null;
+
+  /** null quando não há o que consultar. */
+  @prop({ type: () => Date, default: null })
+  public nextPaymentCheckAt!: Date | null;
+
+  @prop({ type: () => [OrderEmail], _id: false, default: [] })
+  public emails!: OrderEmail[];
 
   @prop({ type: () => [OrderEvent], _id: false, default: [] })
   public history!: OrderEvent[];

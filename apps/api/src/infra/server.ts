@@ -6,14 +6,16 @@ import { IMAGE_MAX_BYTES } from "@open-commerce/shared";
 import Fastify, { type FastifyRequest } from "fastify";
 import mongoose from "mongoose";
 import { registerRoutes } from "../router.js";
-import { OrdersService } from "../services/orders/orders.service.js";
+import { OrderEmailsService } from "../services/orders/order-emails.service.js";
 import { maskUrl } from "../utils/log-url.js";
 import { connectDatabase } from "./database.js";
 import { env } from "./env.js";
 import { answerBadUrl, registerErrorHandler } from "./error-handler.js";
 import { startRepeating } from "./repeat.js";
+import { sweepAll } from "./sweep.js";
 
 const SWEEP_INTERVAL_MS = 60_000;
+const EMAIL_INTERVAL_MS = 15_000;
 
 /** O padrão do Fastify, com a URL sem dados de quem comprou. */
 function serializeRequest(request: FastifyRequest) {
@@ -53,18 +55,25 @@ export async function buildServer({ logStream }: ServerOptions = {}) {
   registerErrorHandler(app);
   await registerRoutes(app);
 
-  const stopSweep =
+  const stopJobs =
     env.NODE_ENV === "test"
-      ? null
-      : startRepeating(
-          () => OrdersService.sweep(),
-          SWEEP_INTERVAL_MS,
-          (error) => app.log.error(error, "Falha na varredura de pedidos"),
-        );
+      ? []
+      : [
+          startRepeating(
+            () => sweepAll(),
+            SWEEP_INTERVAL_MS,
+            (error) => app.log.error(error, "Falha na varredura de pedidos"),
+          ),
+          startRepeating(
+            () => OrderEmailsService.flush(),
+            EMAIL_INTERVAL_MS,
+            (error) => app.log.error(error, "Falha no envio de e-mails"),
+          ),
+        ];
 
   app.addHook("onClose", async () => {
-    // A varredura em andamento ainda precisa do banco.
-    await stopSweep?.();
+    // O que está em andamento ainda precisa do banco.
+    await Promise.all(stopJobs.map((stop) => stop()));
     await mongoose.disconnect();
   });
 
