@@ -7,9 +7,15 @@ export function fieldId(field: FieldName | "option"): string {
 }
 
 /** O que liga o campo ao rótulo e ao erro dele. */
-export function fieldProps(field: FieldName, error: string | undefined) {
+export function fieldProps(
+  field: FieldName,
+  error: string | undefined,
+  /** O pedido está a caminho: dá para ler e focar, mas não para mudar. */
+  locked: boolean,
+) {
   return {
     id: fieldId(field),
+    "aria-disabled": locked,
     className: "field",
     "aria-invalid": error !== undefined,
     "aria-describedby": `${fieldId(field)}-aviso`,

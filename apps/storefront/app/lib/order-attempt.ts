@@ -7,12 +7,29 @@ export interface OrderAttempt {
   /** Muda quando qualquer dado do pedido muda. */
   mark: string;
   createdAt: number;
-  /** O último envio ficou sem resposta: o pedido pode existir. */
-  unsure: boolean;
 }
+
+/** Um envio que ficou sem resposta: o pedido pode existir. */
+export interface OrderDoubt {
+  key: string;
+  createdAt: number;
+}
+
+/**
+ * As dúvidas ficam à parte do envio de agora: mudar os dados troca a chave, mas
+ * não desfaz o pedido que a anterior pode ter criado.
+ */
+export interface OrderAttempts {
+  last: OrderAttempt | null;
+  doubts: readonly OrderDoubt[];
+}
+
+export const NO_ATTEMPTS: OrderAttempts = { last: null, doubts: [] };
 
 /** O pedido dura uma hora: perto do fim, a mesma chave devolveria um vencido. */
 const MAX_AGE_MS = 50 * 60_000;
+/** Depois disto, o pedido que talvez exista já venceu. */
+const DOUBT_MS = 60 * 60_000;
 
 type Random = Pick<Crypto, "getRandomValues"> &
   Partial<Pick<Crypto, "randomUUID">>;
@@ -51,53 +68,109 @@ function digest(text: string): string {
   return (4294967296 * (b & 0x1fffff) + (a >>> 0)).toString(36);
 }
 
-function isFresh({ createdAt }: OrderAttempt, now: number): boolean {
-  // Relógio atrasado no meio do caminho também conta como velha.
-  return now >= createdAt && now - createdAt < MAX_AGE_MS;
+function isFresh(
+  { createdAt }: { createdAt: number },
+  now: number,
+  maxAgeMs: number,
+): boolean {
+  // Relógio atrasado no meio do caminho também conta como velho.
+  return now >= createdAt && now - createdAt < maxAgeMs;
 }
 
-/** Mesmo conteúdo, mesma chave; conteúdo novo ou chave velha, outra. */
-export function nextAttempt(
-  previous: OrderAttempt | null,
+/** A chave que este conteúdo usaria de novo, ou null: seria outro pedido. */
+export function repeatedKey(
+  { last }: OrderAttempts,
+  content: string,
+  now: number,
+): string | null {
+  return last &&
+    isFresh(last, now, MAX_AGE_MS) &&
+    last.mark === digest(last.key + content)
+    ? last.key
+    : null;
+}
+
+/** Envios de há pouco que podem ter virado pedido sem a pessoa saber. */
+export function openDoubts(
+  { doubts }: OrderAttempts,
+  now: number,
+): readonly OrderDoubt[] {
+  return doubts.filter((doubt) => isFresh(doubt, now, DOUBT_MS));
+}
+
+export interface StartedAttempt {
+  key: string;
+  /** Um envio igual ficou sem resposta: o pedido pode ser antigo. */
+  wasUnsure: boolean;
+  attempts: OrderAttempts;
+}
+
+/** Mesmo conteúdo, mesma chave. Até a resposta chegar, o envio é uma dúvida. */
+export function startAttempt(
+  previous: OrderAttempts,
   content: string,
   now: number,
   createKey: () => string = newKey,
-): OrderAttempt {
-  if (
-    previous &&
-    isFresh(previous, now) &&
-    previous.mark === digest(previous.key + content)
-  ) {
-    return previous;
-  }
-  const key = createKey();
-  return { key, mark: digest(key + content), createdAt: now, unsure: false };
+): StartedAttempt {
+  const repeated = repeatedKey(previous, content, now);
+  const key = repeated ?? createKey();
+  const doubts = openDoubts(previous, now);
+  const doubt = doubts.find((entry) => entry.key === key);
+  // Recusado, o pedido não existe: a hora dele é a deste envio. Na dúvida, vale
+  // a do primeiro, que pode ter criado o pedido.
+  const createdAt = doubt?.createdAt ?? now;
+  return {
+    key,
+    wasUnsure: doubt !== undefined,
+    attempts: {
+      last: { key, mark: digest(key + content), createdAt },
+      doubts: doubt ? doubts : [...doubts, { key, createdAt }],
+    },
+  };
 }
 
-/** Um envio de há pouco pode ter virado pedido sem a pessoa saber. */
-export function mayHaveOrder(
-  attempt: OrderAttempt | null,
-  now: number,
-): boolean {
-  return attempt?.unsure === true && isFresh(attempt, now);
+/** A API respondeu sobre este envio: ele não é mais uma dúvida. */
+export function settleAttempt(
+  { last, doubts }: OrderAttempts,
+  key: string,
+  created: boolean,
+): OrderAttempts {
+  return {
+    // O pedido já existe: comprar o mesmo de novo é outro pedido.
+    last: created && last?.key === key ? null : last,
+    doubts: doubts.filter((doubt) => doubt.key !== key),
+  };
 }
 
-/** O que está guardado. Null quando não serve. */
-export function parseAttempt(text: string): OrderAttempt | null {
+function isDoubt(value: unknown): value is OrderDoubt {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "key" in value &&
+    "createdAt" in value &&
+    typeof value.key === "string" &&
+    typeof value.createdAt === "number"
+  );
+}
+
+function isAttempt(value: unknown): value is OrderAttempt {
+  return isDoubt(value) && "mark" in value && typeof value.mark === "string";
+}
+
+/** O que está guardado. O que não serve é ignorado. */
+export function parseAttempts(text: string): OrderAttempts {
   let value: unknown;
   try {
     value = JSON.parse(text);
   } catch {
-    return null;
+    return NO_ATTEMPTS;
   }
-  if (typeof value !== "object" || value === null) return null;
-  if (!("key" in value && "mark" in value)) return null;
-  if (!("createdAt" in value && "unsure" in value)) return null;
-  const { key, mark, createdAt, unsure } = value;
-  return typeof key === "string" &&
-    typeof mark === "string" &&
-    typeof createdAt === "number" &&
-    typeof unsure === "boolean"
-    ? { key, mark, createdAt, unsure }
-    : null;
+  if (typeof value !== "object" || value === null) return NO_ATTEMPTS;
+  return {
+    last: "last" in value && isAttempt(value.last) ? value.last : null,
+    doubts:
+      "doubts" in value && Array.isArray(value.doubts)
+        ? value.doubts.filter(isDoubt)
+        : [],
+  };
 }

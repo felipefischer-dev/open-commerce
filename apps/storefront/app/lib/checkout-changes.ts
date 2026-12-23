@@ -32,6 +32,11 @@ export function priceChanges(
   });
 }
 
+/** Algum item não dá para comprar do jeito que está. */
+export function hasProblem({ items }: Pick<CheckoutQuote, "items">): boolean {
+  return items.some(({ status }) => status !== CartItemStatus.OK);
+}
+
 /** A escolhida, com o preço de agora. Null: não foi escolhida ou não existe mais. */
 export function currentOption(
   chosen: DeliveryOption | null,
@@ -40,12 +45,25 @@ export function currentOption(
   return quote.deliveryOptions.find(({ id }) => id === chosen?.id) ?? null;
 }
 
+/**
+ * Sem o endereço, só a retirada é calculada: a entrega escolhida não sumiu, falta
+ * saber para onde.
+ */
+export function waitingOption(
+  chosen: DeliveryOption | null,
+  quote: CheckoutQuote,
+  hasDestination: boolean,
+): DeliveryOption | null {
+  return hasDestination || currentOption(chosen, quote) ? null : chosen;
+}
+
 /** Diz o que houve com a entrega escolhida. Null quando ela continua igual. */
 export function optionChange(
   chosen: DeliveryOption | null,
   quote: CheckoutQuote,
+  hasDestination: boolean,
 ): string | null {
-  if (!chosen) return null;
+  if (!chosen || waitingOption(chosen, quote, hasDestination)) return null;
   const current = currentOption(chosen, quote);
   const name = deliveryName(chosen);
   if (!current) {

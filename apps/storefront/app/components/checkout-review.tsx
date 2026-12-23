@@ -5,18 +5,14 @@ import { OrderItems } from "@/components/order-items";
 import { OrderTotals } from "@/components/order-totals";
 import { SellerLines } from "@/components/seller";
 import { attemptStore } from "@/lib/attempt-store";
-import { mayHaveOrder } from "@/lib/order-attempt";
+import { hasProblem } from "@/lib/checkout-changes";
+import { openDoubts } from "@/lib/order-attempt";
 import { hasSeller } from "@/lib/purchase";
 import { useStore } from "@/lib/store";
 import type { CheckoutQuote, DeliveryOption, QuotedItem } from "@/lib/types";
 
 function isFine({ status }: QuotedItem): boolean {
   return status === CartItemStatus.OK;
-}
-
-/** Algum item não dá para comprar do jeito que está. */
-export function hasProblem({ items }: CheckoutQuote): boolean {
-  return !items.every(isFine);
 }
 
 function problemText({ name, status, maxQuantity }: QuotedItem): string {
@@ -55,7 +51,7 @@ export function Problems({
             </li>
           ))}
       </ul>
-      {mayHaveOrder(attemptStore.read(), Date.now()) ? (
+      {openDoubts(attemptStore.read(), Date.now()).length > 0 ? (
         <p className="mt-2">
           O envio que você fez há pouco pode ter criado um pedido com estes
           itens. Confira o seu e-mail ou fale com a loja antes de comprar de
@@ -99,6 +95,7 @@ export function CheckoutReview({
   busy,
   sending,
   failure,
+  doubt,
 }: {
   quote: CheckoutQuote;
   option: DeliveryOption | null;
@@ -108,6 +105,8 @@ export function CheckoutReview({
   sending: boolean;
   /** Por que o último envio não deu certo. */
   failure: string | null;
+  /** Um envio diferente deste ficou sem resposta. */
+  doubt: boolean;
 }) {
   const blocked = hasProblem(quote);
   return (
@@ -144,6 +143,15 @@ export function CheckoutReview({
                 ))}
               </ul>
             </div>
+          ) : null}
+        </div>
+        <div role="status">
+          {doubt && !blocked ? (
+            <p className="mb-3">
+              O envio que você fez há pouco pode ter criado um pedido. Com dados
+              diferentes, este será outro. Confira o seu e-mail ou fale com a
+              loja.
+            </p>
           ) : null}
         </div>
         {blocked ? (

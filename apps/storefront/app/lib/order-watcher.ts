@@ -1,3 +1,4 @@
+import { OrderStatus } from "@open-commerce/shared";
 import { nextReadDelay } from "./order-polling";
 import type { Order, OrderReading } from "./types";
 
@@ -8,8 +9,10 @@ export interface KnownOrder {
 }
 
 export interface OrderWatcher {
-  /** Marca a próxima leitura. Repetir quando a aba volta a aparecer. */
+  /** Marca a próxima leitura. */
   wake(): void;
+  /** A aba voltou a aparecer. */
+  comeBack(): void;
   /** Lê já, em qualquer situação. */
   refresh(): void;
   stop(): void;
@@ -58,18 +61,18 @@ export function createOrderWatcher({
     wake();
   }
 
+  function nextDelay(): number | null {
+    const now = Date.now() + skew;
+    return nextReadDelay({ order, openedAt: initial.now, readAt, now });
+  }
+
   function wake(): void {
     clearTimeout(timer);
     if (reading) return;
-    const delay = nextReadDelay({
-      order,
-      openedAt: initial.now,
-      readAt,
-      now: Date.now() + skew,
-    });
+    const delay = nextDelay();
     if (delay !== null) {
       timer = setTimeout(() => {
-        // Escondida, para aqui: ao aparecer, `wake` marca de novo.
+        // Escondida, para aqui: ao aparecer, `comeBack` marca de novo.
         if (isVisible()) void read();
       }, delay);
     }
@@ -77,6 +80,13 @@ export function createOrderWatcher({
 
   return {
     wake,
+    comeBack() {
+      if (!isVisible()) return;
+      // Ninguém mais lê sozinho, mas quem voltou à aba quer saber.
+      const waiting = order.status === OrderStatus.AWAITING_PAYMENT;
+      if (waiting && !reading && nextDelay() === null) void read();
+      else wake();
+    },
     refresh() {
       clearTimeout(timer);
       void read();

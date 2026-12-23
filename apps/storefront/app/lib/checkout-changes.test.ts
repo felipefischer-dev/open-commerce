@@ -7,6 +7,7 @@ import {
   onlyOption,
   optionChange,
   priceChanges,
+  waitingOption,
 } from "./checkout-changes";
 
 const pac = deliveryOption();
@@ -47,9 +48,15 @@ test("item que ficou indisponível não vira mudança de preço", () => {
 test("a entrega escolhida que sumiu é avisada, e nunca trocada", () => {
   const quote = quoteOf([quoted("1")], { deliveryOptions: [pickup] });
   assert.equal(currentOption(pac, quote), null);
-  assert.match(optionChange(pac, quote) ?? "", /Correios PAC, não está mais/);
+  assert.match(
+    optionChange(pac, quote, true) ?? "",
+    /Correios PAC, não está mais/,
+  );
   const failed = { ...quote, carrierFailed: true };
-  assert.match(optionChange(pac, failed) ?? "", /Não deu para calcular agora/);
+  assert.match(
+    optionChange(pac, failed, true) ?? "",
+    /Não deu para calcular agora/,
+  );
 });
 
 test("a entrega que mudou de preço continua escolhida, com o aviso", () => {
@@ -57,11 +64,20 @@ test("a entrega que mudou de preço continua escolhida, com o aviso", () => {
   const quote = quoteOf([quoted("1")], { deliveryOptions: [pickup, dearer] });
   assert.equal(currentOption(pac, quote), dearer);
   assert.match(
-    plain(optionChange(pac, quote)),
+    plain(optionChange(pac, quote, true)),
     /Correios PAC, mudou de R\$ 27,48 para R\$ 30,00/,
   );
-  assert.equal(optionChange(dearer, quote), null);
-  assert.equal(optionChange(null, quote), null);
+  assert.equal(optionChange(dearer, quote, true), null);
+  assert.equal(optionChange(null, quote, true), null);
+});
+
+test("sem o endereço, a entrega escolhida espera em vez de sumir", () => {
+  const quote = quoteOf([quoted("1")], { deliveryOptions: [pickup] });
+  assert.equal(optionChange(pac, quote, false), null);
+  assert.equal(waitingOption(pac, quote, false), pac);
+  assert.equal(waitingOption(pac, quote, true), null);
+  assert.equal(waitingOption(pickup, quote, false), null);
+  assert.equal(waitingOption(null, quote, false), null);
 });
 
 test("só a opção única, com o endereço completo, já vem marcada", () => {

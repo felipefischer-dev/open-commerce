@@ -1,10 +1,14 @@
 import { createBrowserStore } from "./browser-store";
-import { type OrderAttempt, parseAttempt } from "./order-attempt";
+import {
+  NO_ATTEMPTS,
+  type OrderAttempts,
+  parseAttempts,
+} from "./order-attempt";
 
 /** Só nesta aba, e sem nenhum dado de quem compra. */
-export const attemptStore = createBrowserStore<OrderAttempt | null>({
+export const attemptStore = createBrowserStore<OrderAttempts>({
   storage: () => window.sessionStorage,
   key: "pedido:v1",
-  parse: parseAttempt,
-  empty: null,
+  parse: parseAttempts,
+  empty: NO_ATTEMPTS,
 });

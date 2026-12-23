@@ -4,6 +4,7 @@ import {
   OrderStatus,
 } from "@open-commerce/shared";
 import { deliveryDeadline } from "./delivery-texts";
+import { isConfirmationOver } from "./order-polling";
 import type { Order } from "./types";
 
 const dateTime = new Intl.DateTimeFormat("pt-BR", {
@@ -103,7 +104,9 @@ function describe(order: Order, now: number): OrderText {
         : {
             title: "O prazo para pagar acabou",
             lines: [
-              "Não pague mais este pedido. Se você pagou antes do fim do prazo, a confirmação pode levar alguns minutos.",
+              expiresAt !== null && isConfirmationOver(expiresAt, now)
+                ? "Não pague mais este pedido. Se você pagou, fale com a loja: a confirmação não chegou."
+                : "Não pague mais este pedido. Se você pagou antes do fim do prazo, a confirmação pode levar alguns minutos.",
               "Se não pagou, ele vai ser cancelado, e você pode fazer outro.",
             ],
           };

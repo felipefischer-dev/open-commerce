@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  mayHaveOrder,
+  NO_ATTEMPTS,
   newKey,
-  nextAttempt,
-  parseAttempt,
+  openDoubts,
+  parseAttempts,
+  repeatedKey,
+  settleAttempt,
+  startAttempt,
 } from "./order-attempt";
 
 const UUID_V4 =
@@ -26,39 +29,74 @@ test("a chave é um UUID também em http, sem randomUUID", () => {
   assert.match(newKey(), UUID_V4);
 });
 
+const OTHER = CONTENT.replace("Marina", "Mariana");
+
 test("o mesmo conteúdo repete a chave, inclusive depois de recarregar", () => {
-  const first = nextAttempt(null, CONTENT, 0);
-  const reloaded = parseAttempt(JSON.stringify({ ...first, unsure: true }));
-  assert.equal(nextAttempt(reloaded, CONTENT, 10 * MINUTE).key, first.key);
+  const first = startAttempt(NO_ATTEMPTS, CONTENT, 0);
+  const reloaded = parseAttempts(JSON.stringify(first.attempts));
+  const again = startAttempt(reloaded, CONTENT, 10 * MINUTE);
+  assert.equal(again.key, first.key);
+  assert.deepEqual([first.wasUnsure, again.wasUnsure], [false, true]);
 });
 
 test("mudou um dado ou passaram 50 minutos: chave nova", () => {
-  const first = nextAttempt(null, CONTENT, 0);
-  const changed = CONTENT.replace("Marina", "Mariana");
-  assert.notEqual(nextAttempt(first, changed, 1).key, first.key);
-  assert.equal(nextAttempt(first, CONTENT, 50 * MINUTE - 1).key, first.key);
-  assert.notEqual(nextAttempt(first, CONTENT, 50 * MINUTE).key, first.key);
-  assert.notEqual(nextAttempt(first, CONTENT, -1).key, first.key);
+  const { key, attempts } = startAttempt(NO_ATTEMPTS, CONTENT, 0);
+  assert.equal(repeatedKey(attempts, CONTENT, 50 * MINUTE - 1), key);
+  assert.equal(repeatedKey(attempts, OTHER, 1), null);
+  assert.equal(repeatedKey(attempts, CONTENT, 50 * MINUTE), null);
+  assert.equal(repeatedKey(attempts, CONTENT, -1), null);
+  assert.notEqual(startAttempt(attempts, OTHER, 1).key, key);
+});
+
+test("os 50 minutos contam do último envio recusado", () => {
+  const first = startAttempt(NO_ATTEMPTS, CONTENT, 0);
+  const refused = settleAttempt(first.attempts, first.key, false);
+  const second = startAttempt(refused, CONTENT, 45 * MINUTE);
+  assert.equal(second.key, first.key);
+  assert.equal(second.wasUnsure, false);
+  assert.equal(repeatedKey(second.attempts, CONTENT, 94 * MINUTE), first.key);
+});
+
+test("na dúvida, repetir não aumenta o prazo da chave", () => {
+  const first = startAttempt(NO_ATTEMPTS, CONTENT, 0);
+  const second = startAttempt(first.attempts, CONTENT, 45 * MINUTE);
+  assert.equal(second.key, first.key);
+  assert.equal(repeatedKey(second.attempts, CONTENT, 51 * MINUTE), null);
+});
+
+test("a dúvida continua quando os dados mudam e o outro envio é recusado", () => {
+  const lost = startAttempt(NO_ATTEMPTS, CONTENT, 0);
+  const other = startAttempt(lost.attempts, OTHER, MINUTE);
+  const refused = settleAttempt(other.attempts, other.key, false);
+  assert.deepEqual(openDoubts(refused, 2 * MINUTE), [
+    { key: lost.key, createdAt: 0 },
+  ]);
+  assert.equal(openDoubts(refused, 60 * MINUTE).length, 0);
+  // O pedido com aquela chave chegou.
+  assert.deepEqual(settleAttempt(refused, lost.key, true).doubts, []);
+});
+
+test("depois do pedido criado, comprar o mesmo de novo é outro pedido", () => {
+  const first = startAttempt(NO_ATTEMPTS, CONTENT, 0);
+  const done = settleAttempt(first.attempts, first.key, true);
+  assert.deepEqual(done, NO_ATTEMPTS);
 });
 
 test("nada do que foi digitado fica guardado", () => {
-  const { mark, ...rest } = nextAttempt(null, CONTENT, 0, () => "chave-1");
-  assert.deepEqual(rest, { key: "chave-1", createdAt: 0, unsure: false });
+  const { attempts } = startAttempt(NO_ATTEMPTS, CONTENT, 0, () => "chave-1");
+  const { mark = "", ...rest } = attempts.last ?? {};
+  assert.deepEqual(rest, { key: "chave-1", createdAt: 0 });
+  assert.deepEqual(attempts.doubts, [rest]);
   assert.match(mark, /^[0-9a-z]{1,11}$/);
   // Com outra chave, o mesmo conteúdo dá outra marca.
-  assert.notEqual(nextAttempt(null, CONTENT, 0, () => "chave-2").mark, mark);
-});
-
-test("só um envio recente e sem resposta deixa a dúvida", () => {
-  const attempt = nextAttempt(null, CONTENT, 0);
-  assert.equal(mayHaveOrder(attempt, 1), false);
-  assert.equal(mayHaveOrder({ ...attempt, unsure: true }, 1), true);
-  assert.equal(mayHaveOrder({ ...attempt, unsure: true }, 50 * MINUTE), false);
-  assert.equal(mayHaveOrder(null, 1), false);
+  const other = startAttempt(NO_ATTEMPTS, CONTENT, 0, () => "chave-2");
+  assert.notEqual(other.attempts.last?.mark, mark);
 });
 
 test("o que não serve é ignorado", () => {
-  for (const text of ["{", "null", "[]", "1", '{"key":"a"}']) {
-    assert.equal(parseAttempt(text), null, text);
+  for (const text of ["{", "null", "[]", "1", '{"last":{"key":"a"}}']) {
+    assert.deepEqual(parseAttempts(text), NO_ATTEMPTS, text);
   }
+  const text = '{"last":1,"doubts":[{"key":"a"},{"key":"b","createdAt":1}]}';
+  assert.deepEqual(parseAttempts(text).doubts, [{ key: "b", createdAt: 1 }]);
 });

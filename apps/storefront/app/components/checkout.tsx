@@ -1,51 +1,44 @@
-import { DeliveryMethod } from "@open-commerce/shared";
-import { type SubmitEvent, useEffect, useRef, useState } from "react";
+import { type SubmitEvent, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import { useNavigate } from "react-router";
 import { CheckoutDelivery } from "@/components/checkout-delivery";
-import {
-  CheckoutReview,
-  hasProblem,
-  Problems,
-} from "@/components/checkout-review";
+import { CheckoutReview, Problems } from "@/components/checkout-review";
 import { Retry } from "@/components/delivery-estimate";
 import { Field, fieldId, fieldProps } from "@/components/field";
 import { useAddressLookup } from "@/hooks/use-address-lookup";
-import { changeCart } from "@/hooks/use-cart";
 import { updateCheckoutForm, useCheckoutForm } from "@/hooks/use-checkout-form";
 import { useQuote } from "@/hooks/use-quote";
+import { useSubmitOrder } from "@/hooks/use-submit-order";
 import { attemptStore } from "@/lib/attempt-store";
 import type { Cart } from "@/lib/cart";
 import { cartMessage } from "@/lib/cart-texts";
 import {
   currentOption,
+  hasProblem,
   onlyOption,
   optionChange,
   priceChanges,
+  waitingOption,
 } from "@/lib/checkout-changes";
-import { sendOrder } from "@/lib/checkout-client";
 import {
   type CheckoutErrors,
+  type CheckoutForm,
   changeField,
-  EMPTY_FORM,
   FIELD_ORDER,
   type FieldName,
   fieldError,
-  findErrors,
   needsAddress,
   needsDocument,
   settleDestination,
-  toOrderInput,
 } from "@/lib/checkout-form";
 import { contactAction } from "@/lib/contact";
-import { nextAttempt } from "@/lib/order-attempt";
+import { openDoubts, repeatedKey } from "@/lib/order-attempt";
 import { MAX_LENGTHS } from "@/lib/order-input";
-import { isPaymentUrl } from "@/lib/payment-url";
-import { isCalculated, sameDestination } from "@/lib/quote-checks";
-import { isUncertain, sendUntilCreated } from "@/lib/send-order";
-import { ShopperError, UNCERTAIN_ORDER } from "@/lib/shopper-error";
+import { isCalculated } from "@/lib/quote-checks";
+import { UNCERTAIN_ORDER } from "@/lib/shopper-error";
 import { useStore } from "@/lib/store";
-import type { CheckoutQuote, OrderInput } from "@/lib/types";
+import { orderContent } from "@/lib/submit-order";
+import type { CheckoutQuote } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 type TextField = Exclude<FieldName, "postalCode">;
 
@@ -78,28 +71,28 @@ export function Checkout({
   /** Com o pedido a caminho, o carrinho da tela não muda mais. */
   onSending: (cart: Cart | null) => void;
 }) {
-  const navigate = useNavigate();
-  const form = useCheckoutForm();
-  const lookup = useAddressLookup(form);
+  const typed = useCheckoutForm();
+  const lookup = useAddressLookup(typed);
+  const { submit } = useSubmitOrder();
+  /** O pedido a caminho. Até a resposta, a tela é a do que foi enviado. */
+  const [sent, setSent] = useState<CheckoutForm | null>(null);
+  const sending = sent !== null;
+  const form = sent ?? typed;
   const result = useQuote({ items: cart, destination: form.destination });
   const { quote, loading } = result;
   const [first, setFirst] = useState<CheckoutQuote | null>(null);
   const [errors, setErrors] = useState<CheckoutErrors>({});
   const [failure, setFailure] = useState<string | null>(null);
-  const [sending, setSending] = useState(false);
-  /** Vale na hora: o segundo clique chega antes de a tela mudar. */
-  const current = useRef<AbortController | null>(null);
-  useEffect(() => () => current.current?.abort(), []);
 
   if (quote && !first) setFirst(quote);
 
-  const only =
-    quote && !loading ? onlyOption(quote, result.destination !== null) : null;
+  const hasDestination = result.destination !== null;
+  const only = quote && !loading ? onlyOption(quote, hasDestination) : null;
   const chooseOnly = form.option === null ? only : null;
   useEffect(() => {
-    if (chooseOnly) {
-      updateCheckoutForm((now) => ({ ...now, option: chooseOnly }));
-    }
+    if (!chooseOnly) return;
+    updateCheckoutForm((now) => ({ ...now, option: chooseOnly }));
+    setErrors((now) => ({ ...now, option: undefined }));
   }, [chooseOnly]);
 
   if (!quote) {
@@ -121,15 +114,34 @@ export function Checkout({
   if (!quote.enabled) return <SellingOff message={message} />;
 
   const option = currentOption(form.option, quote);
+  const waiting = waitingOption(form.option, quote, hasDestination);
+  const addressed = option ?? waiting;
   const blocked = hasProblem(quote);
+
+  const now = Date.now();
+  const attempts = attemptStore.read();
+  const repeated =
+    option &&
+    repeatedKey(
+      attempts,
+      orderContent(settleDestination(form), option, quote),
+      now,
+    );
+  /** Um envio sem resposta, diferente do que está na tela agora. */
+  const doubt = openDoubts(attempts, now).some(({ key }) => key !== repeated);
+
+  function edit(change: (form: CheckoutForm) => CheckoutForm): void {
+    if (!sending) updateCheckoutForm(change);
+  }
 
   function bind(field: TextField) {
     return {
-      ...fieldProps(field, errors[field]),
+      ...fieldProps(field, errors[field], sending),
+      readOnly: sending,
       value: form[field],
       onChange: (event: { target: { value: string } }) => {
         const { value } = event.target;
-        updateCheckoutForm((now) => changeField(now, field, value));
+        edit((now) => changeField(now, field, value));
         clearError(field);
       },
       onBlur: () => {
@@ -143,84 +155,40 @@ export function Checkout({
     setErrors((now) => ({ ...now, [field]: undefined }));
   }
 
-  async function send(order: Omit<OrderInput, "idempotencyKey">) {
-    const attempt = nextAttempt(
-      attemptStore.read(),
-      JSON.stringify(order),
-      Date.now(),
-    );
-    // Antes de mandar: se a página recarregar no meio, a chave é a mesma.
-    attemptStore.write({ ...attempt, unsure: true });
-    const controller = new AbortController();
-    current.current = controller;
-    setFailure(null);
-    setSending(true);
-    onSending(cart);
-    try {
-      const { token, paymentUrl } = await sendUntilCreated(
-        sendOrder,
-        { ...order, idempotencyKey: attempt.key },
-        controller.signal,
-      );
-      if (controller.signal.aborted) return;
-      // No lugar desta página: o Voltar do Mercado Pago cai no pedido.
-      await navigate(`/pedido/${token}`, { replace: true });
-      attemptStore.write(null);
-      const bought = new Set(cart.map(({ variantId }) => variantId));
-      changeCart((now) => ({
-        cart: now.filter(({ variantId }) => !bought.has(variantId)),
-        notice: null,
-      }));
-      updateCheckoutForm(() => EMPTY_FORM);
-      if (isPaymentUrl(paymentUrl)) window.location.assign(paymentUrl);
-      else document.getElementById("conteudo")?.focus();
-    } catch (error) {
-      if (controller.signal.aborted) return;
-      const known =
-        error instanceof ShopperError
-          ? error
-          : new ShopperError(0, UNCERTAIN_ORDER);
-      if (!isUncertain(known)) {
-        attemptStore.write({ ...attempt, unsure: false });
-      }
-      // Preço, estoque ou entrega mudou: a tela mostra o que vale agora.
-      if (known.status === 409) result.retry();
-      setFailure(known.message);
-      setSending(false);
-      onSending(null);
-    } finally {
-      current.current = null;
-    }
-  }
-
-  function submit(event: SubmitEvent<HTMLFormElement>): void {
+  function send(event: SubmitEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (current.current || !quote || blocked) return;
+    if (!quote || sending) return;
     const settled = updateCheckoutForm(settleDestination);
-    const found = findErrors(settled, option, quote.deliveryOptions.length > 0);
-    const wrong = FIELD_ORDER.find((field) => found[field] !== undefined);
-    if (wrong) {
-      // O campo pode aparecer só agora, junto com o erro.
-      flushSync(() => {
-        setErrors(found);
-        setFailure(null);
-      });
-      document.getElementById(fieldId(wrong))?.focus();
-      return;
-    }
-    setErrors({});
-    if (!option) return;
-    if (result.error) result.retry();
-    const moved =
-      option.method !== DeliveryMethod.PICKUP &&
-      !sameDestination(settled.destination, result.destination);
-    if (loading || result.error || lookup.searching || moved) {
-      setFailure(
-        "Os valores ainda estão sendo conferidos. Veja o total e tente de novo.",
-      );
-      return;
-    }
-    void send(toOrderInput(settled, option, quote));
+    const { searching } = lookup;
+    const draft = { cart, form: settled, quote, option, waiting, result };
+    void submit(
+      { ...draft, searching },
+      {
+        invalid(found) {
+          // O campo pode aparecer só agora, junto com o erro.
+          flushSync(() => {
+            setErrors(found);
+            setFailure(null);
+          });
+          const wrong = FIELD_ORDER.find((field) => found[field] !== undefined);
+          if (wrong) document.getElementById(fieldId(wrong))?.focus();
+        },
+        sending() {
+          setErrors({});
+          setFailure(null);
+          setSent(settled);
+          onSending(cart);
+        },
+        failed(text, outdated) {
+          setErrors({});
+          setFailure(text);
+          setSent(null);
+          onSending(null);
+          // A tela passa a mostrar o que vale agora.
+          if (outdated) result.retry();
+        },
+      },
+    );
   }
 
   return (
@@ -231,8 +199,8 @@ export function Checkout({
         </div>
       ) : null}
       {/* Os campos não têm `name`: nada iria para o endereço da página. */}
-      <form onSubmit={submit} noValidate className={TWO_COLUMNS}>
-        <div className="min-w-0">
+      <form onSubmit={send} noValidate className={TWO_COLUMNS}>
+        <div className={cn("min-w-0", sending && "opacity-60")}>
           <section aria-labelledby="contato-titulo">
             <h2 id="contato-titulo" className="mb-4 title-small">
               Seus dados
@@ -280,39 +248,41 @@ export function Checkout({
           {isCalculated(quote) ? (
             <CheckoutDelivery
               form={form}
+              locked={sending}
               errors={errors}
               lookup={{
                 ...lookup,
                 type: (text) => {
+                  if (sending) return;
                   lookup.type(text);
                   clearError("postalCode");
                 },
               }}
               result={result}
               option={option}
-              change={optionChange(form.option, quote)}
+              change={optionChange(form.option, quote, hasDestination)}
               message={message}
               onCity={(city) => {
-                updateCheckoutForm((now) => changeField(now, "city", city));
+                edit((now) => changeField(now, "city", city));
                 clearError("city");
               }}
               onState={(state) => {
-                updateCheckoutForm((now) =>
+                edit((now) =>
                   settleDestination(changeField(now, "state", state)),
                 );
                 clearError("state");
               }}
               onLeave={() => {
-                if (!lookup.searching) updateCheckoutForm(settleDestination);
+                if (!lookup.searching) edit(settleDestination);
               }}
               onChoose={(chosen) => {
-                updateCheckoutForm((now) => ({ ...now, option: chosen }));
+                edit((now) => ({ ...now, option: chosen }));
                 clearError("option");
               }}
             />
           ) : null}
 
-          {needsAddress(option) ? (
+          {needsAddress(addressed) ? (
             <section aria-labelledby="endereco" className="mt-8">
               <h2 id="endereco" className="mb-4 title-small">
                 Endereço
@@ -356,7 +326,7 @@ export function Checkout({
                   maxLength={MAX_LENGTHS.district}
                 />
               </Field>
-              {needsDocument(option) ? (
+              {needsDocument(addressed) ? (
                 <Field
                   field="document"
                   label="CPF ou CNPJ"
@@ -402,7 +372,11 @@ export function Checkout({
             changes={first ? priceChanges(first, quote) : []}
             busy={loading || lookup.searching}
             sending={sending}
-            failure={failure}
+            // Com os dados mudados, "tente de novo sem mudar" não ajuda mais.
+            failure={
+              failure === UNCERTAIN_ORDER && doubt && !repeated ? null : failure
+            }
+            doubt={doubt}
           />
         </div>
       </form>

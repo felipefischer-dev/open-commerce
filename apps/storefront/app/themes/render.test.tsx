@@ -741,6 +741,7 @@ for (const theme of Object.values(StoreTheme)) {
       option: DeliveryOption | null,
       failure: string | null = null,
       changes: string[] = [],
+      doubt = false,
     ) =>
       words(
         main(
@@ -752,6 +753,7 @@ for (const theme of Object.values(StoreTheme)) {
               busy={false}
               sending={false}
               failure={failure}
+              doubt={doubt}
             />
           )),
         ),
@@ -780,6 +782,13 @@ for (const theme of Object.values(StoreTheme)) {
       assert.match(text, /O preço mudou\. .*De 1 para 2\. Fazer pedido/);
     });
 
+    test("um envio sem resposta é lembrado perto do botão, sem impedir", () => {
+      const quote = quoteOf([quoted("1")]);
+      const text = review(quote, deliveryOption(), null, [], true);
+      assert.match(text, /pode ter criado um pedido.*Fazer pedido e pagar/);
+      assert.doesNotMatch(review(quote, deliveryOption()), /pode ter criado/);
+    });
+
     test("com um item esgotado, o botão dá lugar à saída", () => {
       const gone = quoted("2", { status: CartItemStatus.UNAVAILABLE });
       const quote = quoteOf([quoted("1"), gone]);
@@ -795,6 +804,7 @@ for (const theme of Object.values(StoreTheme)) {
         main(
           render(full, () => (
             <CheckoutDelivery
+              locked={false}
               form={known ? { ...form, postalCode: "80010-000" } : form}
               errors={{}}
               lookup={{ searching: false, notice: null, type: () => {} }}

@@ -137,6 +137,14 @@ test("prazo vencido que a API ainda não cancelou não oferece pagamento", () =>
   assert.equal(isPayable(order, end - 1), true);
   assert.equal(isPayable(order, end), false);
   assert.match(text(order, end), /^O prazo para pagar acabou \| Não pague/);
+  // A API ainda aceita o pagamento por um tempo; depois, só a loja resolve.
+  const late = end + 17 * 60_000;
+  assert.match(
+    text(order, late - 1),
+    /a confirmação pode levar alguns minutos/,
+  );
+  assert.match(text(order, late), /Se você pagou, fale com a loja/);
+  assert.doesNotMatch(text(order, late), /pode levar/);
   assert.equal(isPayable(orderOf({ expiresAt: null }), end - 1), false);
   assert.equal(
     isPayable(orderOf({ status: OrderStatus.PAID }), end - 1),

@@ -25,6 +25,7 @@ function isComplete({ postalCode }: CheckoutForm): boolean {
 
 function Destination({
   form,
+  locked,
   errors,
   lookup,
   onCity,
@@ -32,6 +33,7 @@ function Destination({
   onLeave,
 }: {
   form: CheckoutForm;
+  locked: boolean;
   errors: CheckoutErrors;
   lookup: AddressLookup;
   onCity: (city: string) => void;
@@ -49,7 +51,8 @@ function Destination({
         className="col-span-2"
       >
         <input
-          {...fieldProps("postalCode", errors.postalCode)}
+          {...fieldProps("postalCode", errors.postalCode, locked)}
+          readOnly={locked}
           type="text"
           inputMode="numeric"
           autoComplete="postal-code"
@@ -74,7 +77,8 @@ function Destination({
         <>
           <Field field="city" label="Cidade" error={errors.city}>
             <input
-              {...fieldProps("city", errors.city)}
+              {...fieldProps("city", errors.city, locked)}
+              readOnly={locked}
               type="text"
               autoComplete="address-level2"
               maxLength={CITY_MAX_LENGTH}
@@ -85,7 +89,7 @@ function Destination({
           </Field>
           <Field field="state" label="Estado" error={errors.state}>
             <select
-              {...fieldProps("state", errors.state)}
+              {...fieldProps("state", errors.state, locked)}
               autoComplete="address-level1"
               value={form.state}
               onChange={(event) => onState(event.target.value)}
@@ -109,12 +113,14 @@ function Option({
   productionDays,
   checked,
   first,
+  locked,
   onChoose,
 }: {
   option: DeliveryOption;
   productionDays: number;
   checked: boolean;
   first: boolean;
+  locked: boolean;
   onChoose: () => void;
 }) {
   return (
@@ -124,6 +130,7 @@ function Option({
         type="radio"
         name="forma-de-entrega"
         checked={checked}
+        aria-disabled={locked}
         onChange={onChoose}
         aria-describedby={`${fieldId("option")}-aviso`}
         className="mt-0.5 size-5 accent-primary"
@@ -154,6 +161,7 @@ function Option({
 /** CEP, cidade e as entregas que atendem. */
 export function CheckoutDelivery({
   form,
+  locked,
   errors,
   lookup,
   result,
@@ -166,6 +174,8 @@ export function CheckoutDelivery({
   onChoose,
 }: {
   form: CheckoutForm;
+  /** O pedido está a caminho: nada muda. */
+  locked: boolean;
   errors: CheckoutErrors;
   lookup: AddressLookup;
   result: QuoteResult;
@@ -203,6 +213,7 @@ export function CheckoutDelivery({
       </h2>
       <Destination
         form={form}
+        locked={locked}
         errors={errors}
         lookup={lookup}
         onCity={onCity}
@@ -232,6 +243,7 @@ export function CheckoutDelivery({
                 productionDays={quote?.productionDays ?? 0}
                 checked={entry.id === option?.id}
                 first={index === 0}
+                locked={locked}
                 onChoose={() => onChoose(entry)}
               />
             ))}

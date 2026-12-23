@@ -23,11 +23,11 @@ export function useOrder(
       if (event.persisted) watcher.refresh();
     };
     watcher.wake();
-    document.addEventListener("visibilitychange", watcher.wake);
+    document.addEventListener("visibilitychange", watcher.comeBack);
     window.addEventListener("pageshow", back);
     return () => {
       watcher.stop();
-      document.removeEventListener("visibilitychange", watcher.wake);
+      document.removeEventListener("visibilitychange", watcher.comeBack);
       window.removeEventListener("pageshow", back);
     };
   }, [watcher]);
