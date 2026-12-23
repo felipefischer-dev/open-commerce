@@ -15,7 +15,13 @@ export const listOrdersSchema = z.object({
     blankAsMissing,
     z.enum(OrderStatus, statusMessage).optional(),
   ),
-  q: z.string("Busca inválida").trim().max(120, "Busca inválida").default(""),
+  q: z
+    .string("Busca inválida")
+    .trim()
+    .max(120, "Busca inválida")
+    // O banco recusa a expressão com um caractere nulo.
+    .refine((value) => !/\p{Cc}/u.test(value), "Busca inválida")
+    .default(""),
   page: z.preprocess(
     blankAsMissing,
     z.coerce

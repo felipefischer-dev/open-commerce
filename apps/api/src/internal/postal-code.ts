@@ -26,7 +26,9 @@ const responseSchema = z.union([
 export function createPostalCodeLookup(
   baseUrl = "https://viacep.com.br",
 ): (postalCode: string) => Promise<PostalAddress> {
-  const cache = new Map<string, PostalAddress>();
+  /** null: o CEP não existe. */
+  const cache = new Map<string, PostalAddress | null>();
+  const pending = new Map<string, Promise<PostalAddress | null>>();
 
   async function request(postalCode: string) {
     try {
@@ -40,25 +42,41 @@ export function createPostalCodeLookup(
     }
   }
 
-  return async function lookup(postalCode) {
-    const cached = cache.get(postalCode);
-    if (cached) return cached;
-
+  async function fetchAddress(postalCode: string) {
     const body = await request(postalCode);
-    if ("erro" in body) throw httpError(404, "CEP não encontrado");
-
-    const address = {
-      street: body.logradouro,
-      district: body.bairro,
-      city: body.localidade,
-      state: body.uf,
-    };
+    const address =
+      "erro" in body
+        ? null
+        : {
+            street: body.logradouro,
+            district: body.bairro,
+            city: body.localidade,
+            state: body.uf,
+          };
     // O Map guarda a ordem de entrada: o primeiro é o mais antigo.
     const [oldest] = cache.keys();
     if (cache.size >= CACHE_LIMIT && oldest !== undefined) {
       cache.delete(oldest);
     }
     cache.set(postalCode, address);
+    return address;
+  }
+
+  /** Buscas simultâneas do mesmo CEP esperam a mesma resposta. */
+  function share(postalCode: string) {
+    const current = pending.get(postalCode);
+    if (current) return current;
+    const search = fetchAddress(postalCode).finally(() => {
+      pending.delete(postalCode);
+    });
+    pending.set(postalCode, search);
+    return search;
+  }
+
+  return async function lookup(postalCode) {
+    const cached = cache.get(postalCode);
+    const address = cached === undefined ? await share(postalCode) : cached;
+    if (address === null) throw httpError(404, "CEP não encontrado");
     return address;
   };
 }

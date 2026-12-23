@@ -11,11 +11,13 @@ import {
   ProductAvailability,
   ProductStatus,
 } from "@open-commerce/shared";
+import { Types } from "mongoose";
 import { productInput } from "../../testing/api-client.js";
 import { startFakeViaCep } from "../../testing/fake-viacep.js";
 import { interleaveBefore } from "../../testing/interleave.js";
 import {
   ADDRESS,
+  addPhoto,
   deliveryInput,
   type Shop,
   startShop,
@@ -66,6 +68,29 @@ describe("compra sem conta", { concurrency: false }, () => {
   async function countOrders(): Promise<number> {
     const { OrderModel } = await import("../../models/order.model.js");
     return OrderModel.countDocuments();
+  }
+
+  async function expectStock(
+    product: ProductDto,
+    stock: number,
+    reservations: number,
+  ): Promise<void> {
+    const { ProductModel } = await import("../../models/product.model.js");
+    const row = await ProductModel.findById(product.id).lean();
+    assert.equal(row?.variants[0]?.stock, stock);
+    assert.equal(row?.reservations.length, reservations);
+  }
+
+  /** Mesmo e-mail em todos os pedidos dessa pessoa. */
+  function customerOf(login: string) {
+    const email = `${login}@example.com`;
+    return {
+      customer: { name: "Ana", email, phone: "41987654321", document: "" },
+    };
+  }
+
+  function three(product: ProductDto) {
+    return { items: [{ ...itemOf(product, 3), unitPriceCents: 5990 }] };
   }
 
   function saveDelivery(changes: object) {
@@ -180,6 +205,24 @@ describe("compra sem conta", { concurrency: false }, () => {
         destination: null,
       });
       assert.equal(response.statusCode, 400, response.body);
+    }
+  });
+
+  test("a cidade ignora pontuação e espaços repetidos", async () => {
+    const pairs: [string, string][] = [
+      ["Mogi-Mirim", "mogi  mirim"],
+      ["Mogi Mirim", "Mogi-Mirim"],
+      ["Santa Bárbara d'Oeste", "SANTA BARBARA D’OESTE"],
+      ["Santa Bárbara d’Oeste", "Santa  Bárbara d'Oeste"],
+    ];
+    for (const [city, typed] of pairs) {
+      const saved = await saveDelivery({ city });
+      assert.equal(saved.statusCode, 200, saved.body);
+      settings = saved.json();
+      const near = await quote([], { ...CURITIBA, city: typed });
+      assert.equal(near.deliveryOptions.length, 3, typed);
+      const far = await quote([], { ...CURITIBA, city: `${typed} do Sul` });
+      assert.equal(far.deliveryOptions.length, 1, typed);
     }
   });
 
@@ -577,6 +620,274 @@ describe("compra sem conta", { concurrency: false }, () => {
     await shop.placeOrder([product], customer("ana@example.com"));
   });
 
+  test("vinte pedidos juntos do mesmo e-mail: no máximo três entram", async () => {
+    const product = await shop.createProduct(stockOf(30));
+    const responses = await Promise.all(
+      Array.from({ length: 20 }, () => order([product], customerOf("ana"))),
+    );
+    const placed = responses.filter(({ statusCode }) => statusCode === 200);
+    assert.ok(placed.length >= 1 && placed.length <= 3, `${placed.length}`);
+    for (const response of responses) {
+      assert.match(String(response.statusCode), /^(200|429)$/, response.body);
+    }
+    await expectStock(product, 30 - placed.length, placed.length);
+    assert.equal(await countOrders(), placed.length);
+  });
+
+  test("um pedido gerado antes e gravado depois não fura o limite", async () => {
+    const product = await shop.createProduct(stockOf(10));
+    await shop.placeOrder([product], customerOf("ana"));
+    await shop.placeOrder([product], customerOf("ana"));
+    const { OrderModel } = await import("../../models/order.model.js");
+    const { init } = OrderModel;
+    let ran = false;
+    // O pedido de fora já tem `_id`, menor que o do que entra na frente dele.
+    const patched = mock.method(OrderModel, "init", async () => {
+      if (!ran) {
+        ran = true;
+        await shop.placeOrder([product], customerOf("ana"));
+      }
+      return init.call(OrderModel);
+    });
+    try {
+      const late = await order([product], customerOf("ana"));
+      assert.ok(ran);
+      assert.equal(late.statusCode, 429, late.body);
+    } finally {
+      patched.mock.restore();
+    }
+    await expectStock(product, 7, 3);
+    assert.equal(await countOrders(), 3);
+  });
+
+  test("limita pedidos novos por endereço público", async () => {
+    const product = await shop.createProduct(stockOf(100));
+    const send = (body: object, remoteAddress: string) =>
+      shop.app.inject({
+        method: "POST",
+        url: "/checkout/orders",
+        payload: body,
+        remoteAddress,
+      });
+    const publicIp = "203.0.113.20";
+    const first = shop.orderBody([product]);
+    assert.equal((await send(first, publicIp)).statusCode, 200);
+    // Nem o corpo inválido nem a repetição contam.
+    for (let i = 0; i < 25; i += 1) {
+      assert.equal((await send({}, publicIp)).statusCode, 400);
+      assert.equal((await send(first, publicIp)).statusCode, 200);
+    }
+    for (let i = 0; i < 19; i += 1) {
+      const response = await send(shop.orderBody([product]), publicIp);
+      assert.equal(response.statusCode, 200, response.body);
+    }
+    const blocked = await send(shop.orderBody([product]), publicIp);
+    assert.equal(blocked.statusCode, 429);
+    assert.match(blocked.json().message, /^Muitos pedidos deste endereço/);
+    assert.equal((await send(first, publicIp)).statusCode, 200);
+    await expectStock(product, 80, 20);
+    // O servidor da loja fala por todos os clientes.
+    for (let i = 0; i < 21; i += 1) {
+      const response = await send(shop.orderBody([product]), "172.18.0.4");
+      assert.equal(response.statusCode, 200, response.body);
+    }
+  });
+
+  test("itens em ordem trocada: um dos dois pedidos sempre entra", async () => {
+    const pairs = await Promise.all(
+      Array.from({ length: 12 }, async (_, index) => {
+        const names = [`A${index}`, `B${index}`];
+        const [a, b] = await Promise.all(
+          names.map((name) => shop.createProduct({ name, ...stockOf(1) })),
+        );
+        assert.ok(a && b);
+        return [a, b];
+      }),
+    );
+    const results = await Promise.all(
+      pairs.map((pair) => Promise.all([order(pair), order(pair.toReversed())])),
+    );
+    for (const result of results) {
+      const statuses = result.map(({ statusCode }) => statusCode).sort();
+      assert.deepEqual(statuses, [200, 409]);
+    }
+    for (const product of pairs.flat()) await expectStock(product, 0, 1);
+  });
+
+  test("o pedido mostra os itens na ordem do carrinho", async () => {
+    const first = await shop.createProduct({ name: "Primeiro" });
+    const second = await shop.createProduct({ name: "Segundo" });
+    for (const products of [
+      [first, second],
+      [second, first],
+    ]) {
+      const { token } = await shop.placeOrder(products);
+      const { items }: PublicOrderDto = (
+        await shop.visit(`/checkout/orders/${token}`)
+      ).json();
+      assert.deepEqual(
+        items.map(({ name }) => name),
+        products.map(({ name }) => name),
+      );
+    }
+  });
+
+  test("três de cinco: estoque, reserva e totais seguem a quantidade", async () => {
+    const product = await shop.createProduct(stockOf(5));
+    const { id, token } = await shop.placeOrder([product], three(product));
+    await expectStock(product, 2, 1);
+    const { ProductModel } = await import("../../models/product.model.js");
+    const row = await ProductModel.findById(product.id).lean();
+    assert.equal(row?.reservations[0]?.quantity, 3);
+    const shown: PublicOrderDto = (
+      await shop.visit(`/checkout/orders/${token}`)
+    ).json();
+    assert.equal(shown.items[0]?.quantity, 3);
+    assert.equal(shown.subtotalCents, 3 * 5990);
+    assert.equal(shown.totalCents, 3 * 5990);
+    const page = (await shop.api.send("GET", "/orders")).json();
+    assert.equal(page.items[0].itemCount, 3);
+    const canceled = await shop.api.send("PUT", `/orders/${id}/status`, {
+      from: OrderStatus.AWAITING_PAYMENT,
+      to: OrderStatus.CANCELED,
+    });
+    assert.equal(canceled.statusCode, 200, canceled.body);
+    await expectStock(product, 5, 0);
+  });
+
+  test("a reserva confere de novo quantidade, publicação e variação", async () => {
+    const changes: [object, number][] = [
+      [{ "variants.0.stock": 2 }, 2],
+      [{ status: ProductStatus.DRAFT }, 5],
+      [{ "variants.0.active": false }, 5],
+    ];
+    const { ProductModel } = await import("../../models/product.model.js");
+    for (const [change, stock] of changes) {
+      const product = await shop.createProduct(stockOf(5));
+      const interleaved = interleaveBefore("updateOne", async () => {
+        await ProductModel.collection.updateOne(
+          { slug: product.slug },
+          { $set: change },
+        );
+      });
+      try {
+        const response = await order([product], three(product));
+        assert.ok(interleaved.ran());
+        assert.equal(response.statusCode, 409, response.body);
+      } finally {
+        interleaved.restore();
+      }
+      await expectStock(product, stock, 0);
+    }
+    assert.equal(await countOrders(), 0);
+  });
+
+  test("vende a segunda variação sem mexer na primeira", async () => {
+    const product = await shop.createProduct({
+      options: [{ name: "Tamanho", values: ["P", "M"] }],
+      variants: [
+        { optionValues: ["P"], priceCents: null, stock: 4, active: true },
+        { optionValues: ["M"], priceCents: 7000, stock: 6, active: true },
+      ],
+    });
+    const { id } = await shop.placeOrder([product], {
+      items: [{ ...itemOf(product, 2, 1), unitPriceCents: 7000 }],
+    });
+    const stocks = async () =>
+      (await shop.readProduct(product.id)).variants.map(({ stock }) => stock);
+    assert.deepEqual(await stocks(), [4, 4]);
+    await shop.api.send("PUT", `/orders/${id}/status`, {
+      from: OrderStatus.AWAITING_PAYMENT,
+      to: OrderStatus.CANCELED,
+    });
+    assert.deepEqual(await stocks(), [4, 6]);
+  });
+
+  test("reservar duas vezes para o mesmo pedido tira uma vez", async () => {
+    const product = await shop.createProduct(stockOf(5));
+    const { OrderStockService } = await import(
+      "../orders/order-stock.service.js"
+    );
+    const orderId = new Types.ObjectId();
+    const item = {
+      productId: product.id,
+      variantId: product.variants[0]?.id ?? "",
+      quantity: 2,
+      reserved: true,
+    };
+    assert.equal(await OrderStockService.reserve(orderId, item), true);
+    assert.equal(await OrderStockService.reserve(orderId, item), false);
+    await expectStock(product, 3, 1);
+  });
+
+  test("o envio repetido que encontra o estoque vazio recebe o mesmo pedido", async () => {
+    const product = await shop.createProduct(stockOf(1));
+    const body = shop.orderBody([product]);
+    let first: unknown;
+    // O primeiro envio inteiro cabe entre as duas buscas pela chave.
+    const interleaved = interleaveBefore("find", async () => {
+      const response = await shop.post("/checkout/orders", body);
+      assert.equal(response.statusCode, 200, response.body);
+      first = response.json();
+    });
+    try {
+      const second = await shop.post("/checkout/orders", body);
+      assert.ok(interleaved.ran());
+      assert.equal(second.statusCode, 200, second.body);
+      assert.deepEqual(second.json(), first);
+    } finally {
+      interleaved.restore();
+    }
+    await expectStock(product, 0, 1);
+  });
+
+  test("a foto do produto vai para o orçamento e para o pedido", async () => {
+    const product = await shop.createProduct();
+    const thumbUrl = await addPhoto(product.id);
+    const { items } = await quote([itemOf(product)]);
+    assert.equal(items[0]?.thumbUrl, thumbUrl);
+    const { token } = await shop.placeOrder([product]);
+    const shown = await shop.visit(`/checkout/orders/${token}`);
+    assert.equal(shown.json().items[0].thumbUrl, thumbUrl);
+  });
+
+  test("pedido terminado entre a devolução e a exclusão não fica pronto", async () => {
+    const product = await shop.createProduct();
+    const { OrdersService } = await import("../orders/orders.service.js");
+    const released = Promise.withResolvers<void>();
+    const finished = Promise.withResolvers<void>();
+    let sweeping: Promise<void> | undefined;
+    const beforeDelete = interleaveBefore("deleteOne", async () => {
+      released.resolve();
+      await finished.promise;
+    });
+    const beforeNumber = interleaveBefore("findOneAndUpdate", async () => {
+      sweeping = OrdersService.sweep(new Date(Date.now() + 11 * 60_000));
+      await released.promise;
+    });
+    try {
+      const response = await order([product]);
+      assert.ok(beforeDelete.ran() && beforeNumber.ran());
+      assert.equal(response.statusCode, 409, response.body);
+    } finally {
+      finished.resolve();
+      await sweeping;
+      beforeNumber.restore();
+      beforeDelete.restore();
+    }
+    assert.equal(await countOrders(), 0);
+    await expectStock(product, 3, 0);
+  });
+
+  test("a página do pedido não fica em cache", async () => {
+    const product = await shop.createProduct();
+    const { token } = await shop.placeOrder([product]);
+    for (const value of [token, "outro"]) {
+      const { headers } = await shop.visit(`/checkout/orders/${value}`);
+      assert.equal(headers["cache-control"], "no-store");
+    }
+  });
+
   test("se a varredura desiste antes, o pedido não fica pronto", async () => {
     const product = await shop.createProduct();
     const { OrdersService } = await import("../orders/orders.service.js");
@@ -633,6 +944,21 @@ describe("compra sem conta", { concurrency: false }, () => {
       const invalid = await shop.visit("/checkout/address/123");
       assert.equal(invalid.statusCode, 400);
       assert.equal(viaCep.requests.length, 2);
+
+      const search = (remoteAddress: string) =>
+        shop.app.inject({
+          method: "GET",
+          url: "/checkout/address/80000000",
+          remoteAddress,
+        });
+      for (let i = 0; i < 60; i += 1) {
+        assert.equal((await search("203.0.113.30")).statusCode, 200);
+      }
+      assert.equal((await search("203.0.113.30")).statusCode, 429);
+      assert.equal((await search("203.0.113.31")).statusCode, 200);
+      for (let i = 0; i < 61; i += 1) {
+        assert.equal((await search("::ffff:172.18.0.4")).statusCode, 200);
+      }
     } finally {
       patched.mock.restore();
       await viaCep.stop();

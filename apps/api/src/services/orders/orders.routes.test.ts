@@ -7,6 +7,7 @@ import {
   ProductStatus,
 } from "@open-commerce/shared";
 import { createSigner } from "fast-jwt";
+import { Types } from "mongoose";
 import { apiClient, productInput } from "../../testing/api-client.js";
 import { interleaveBefore } from "../../testing/interleave.js";
 import {
@@ -263,6 +264,114 @@ describe("pedidos no painel", { concurrency: false }, () => {
     await expectStock(product, 2, 1);
   });
 
+  test("o pagamento que chega durante a varredura vence", async () => {
+    const product = await shop.createProduct();
+    const { id } = await shop.placeOrder([product]);
+    const interleaved = interleaveBefore("findOneAndUpdate", async () => {
+      assert.equal(await markPaid(id), true);
+    });
+    try {
+      await sweep(inTwoHours());
+      assert.ok(interleaved.ran());
+    } finally {
+      interleaved.restore();
+    }
+    const order = await readOrder(id);
+    assert.equal(order.status, PAID);
+    assert.equal(order.cancelReason, null);
+    await expectStock(product, 2, 1);
+  });
+
+  test("o formulário aberto antes do cancelamento recebe 409", async () => {
+    const product = await shop.createProduct();
+    const { id } = await shop.placeOrder([product]);
+    const opened = await shop.readProduct(product.id);
+    await move(id, AWAITING_PAYMENT, CANCELED);
+    const saved = await shop.api.send("PUT", `/products/${product.id}`, {
+      ...productInput({ status: ProductStatus.PUBLISHED }),
+      ...stockOf(2),
+      revision: opened.revision,
+    });
+    assert.equal(saved.statusCode, 409, saved.body);
+    await expectStock(product, 3, 0);
+  });
+
+  test("cancelar não reordena a lista de produtos", async () => {
+    const product = await shop.createProduct();
+    const { id } = await shop.placeOrder([product]);
+    await move(id, AWAITING_PAYMENT, CANCELED);
+    const { updatedAt } = await shop.readProduct(product.id);
+    assert.equal(updatedAt, product.updatedAt);
+  });
+
+  test("o painel mostra o contato e a observação", async () => {
+    const product = await shop.createProduct();
+    const customer = {
+      name: "Ana Souza",
+      email: "ana@example.com",
+      phone: "41987654321",
+      document: "52998224725",
+    };
+    const { id } = await shop.placeOrder([product], {
+      customer,
+      note: "Portão azul",
+    });
+    const order = await readOrder(id);
+    assert.deepEqual(order.customer, customer);
+    assert.equal(order.note, "Portão azul");
+  });
+
+  test("devolve a reserva antiga de um pedido que não existe", async () => {
+    const product = await shop.createProduct(stockOf(10));
+    const { OrderStockService } = await import("./order-stock.service.js");
+    const minutesAgo = (minutes: number) =>
+      Types.ObjectId.createFromTime(
+        Math.floor(Date.now() / 1000) - minutes * 60,
+      );
+    const reserve = async (orderId: Types.ObjectId, quantity: number) => {
+      const variantId = product.variants[0]?.id ?? "";
+      const item = { productId: product.id, variantId, quantity };
+      assert.ok(
+        await OrderStockService.reserve(orderId, { ...item, reserved: true }),
+      );
+    };
+    const placed = await shop.placeOrder([product]);
+    // Um pedido antigo que ainda existe fica com a reserva dele.
+    const { OrderModel } = await import("../../models/order.model.js");
+    const old = minutesAgo(30);
+    const { _id, number, ...copy } = await row(placed.id);
+    await OrderModel.collection.insertOne({
+      ...copy,
+      _id: old,
+      number: 5000,
+      openSlot: 2,
+      token: "outro",
+      idempotencyKey: "outra",
+    });
+    await reserve(old, 1);
+    await reserve(minutesAgo(11), 3);
+    await reserve(minutesAgo(9), 2);
+    await expectStock(product, 3, 4);
+
+    await Promise.all([sweep(), sweep()]);
+    await expectStock(product, 6, 3);
+    // Passado o prazo, a outra também volta; as dos pedidos ficam.
+    await sweep(new Date(Date.now() + 2 * 60_000));
+    await expectStock(product, 8, 2);
+  });
+
+  test("os pedidos do painel não ficam em cache", async () => {
+    const { id } = await shop.placeOrder([await shop.createProduct()]);
+    for (const response of [
+      await shop.api.send("GET", "/orders"),
+      await shop.api.send("GET", `/orders/${id}`),
+      await advance(id, AWAITING_PAYMENT, CANCELED),
+      await shop.visit("/orders"),
+    ]) {
+      assert.equal(response.headers["cache-control"], "no-store");
+    }
+  });
+
   test("queda entre a situação e o estoque: a varredura termina", async () => {
     const product = await shop.createProduct();
     const canceled = await shop.placeOrder([product]);
@@ -396,7 +505,7 @@ describe("pedidos no painel", { concurrency: false }, () => {
     assert.equal(searched.total, 0);
     assert.equal(searched.counts[AWAITING_PAYMENT], 1);
     assert.equal(searched.counts[PAID], 0);
-    for (const query of ["?status=outra", "?page=0"]) {
+    for (const query of ["?status=outra", "?page=0", "?q=a%00b", "?q=a%0Ab"]) {
       const response = await shop.api.send("GET", `/orders${query}`);
       assert.equal(response.statusCode, 400, query);
     }

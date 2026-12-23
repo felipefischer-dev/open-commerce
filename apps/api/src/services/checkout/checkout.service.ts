@@ -6,9 +6,14 @@ import {
   ProductStatus,
 } from "@open-commerce/shared";
 import { paymentConfig } from "../../infra/env.js";
+import { createIpThrottle } from "../../internal/ip-throttle.js";
+import {
+  createPostalCodeLookup,
+  type PostalAddress,
+} from "../../internal/postal-code.js";
 import { type Product, ProductModel } from "../../models/product.model.js";
 import { mediaUrls } from "../../utils/media.js";
-import { normalizeText } from "../../utils/text.js";
+import { slugify } from "../../utils/text.js";
 import {
   type DeliverySettingsDto,
   DeliverySettingsService,
@@ -19,6 +24,14 @@ import type {
   DestinationInput,
   QuoteInput,
 } from "./checkout.schema.js";
+
+const lookupPostalCode = createPostalCodeLookup();
+const countAddressSearch = createIpThrottle({
+  windowMs: 15 * 60_000,
+  max: 60,
+  message:
+    "Muitas buscas de CEP deste endereço. Preencha à mão ou tente mais tarde.",
+});
 
 export interface CheckoutItemDto {
   slug: string;
@@ -128,7 +141,8 @@ function listDeliveryOptions(
   const local =
     destination !== null &&
     destination.state === settings.state &&
-    normalizeText(destination.city) === normalizeText(settings.city);
+    // "Mogi-Mirim" e "Mogi Mirim" são a mesma cidade.
+    slugify(destination.city, "") === slugify(settings.city, "");
   const options: DeliveryOptionDto[] = [];
 
   if (pickup.enabled) {
@@ -212,6 +226,14 @@ export async function priceCart({
 export async function quote(input: QuoteInput): Promise<CheckoutQuoteDto> {
   const { lines, ...cart } = await priceCart(input);
   return { ...cart, items: lines.map(({ item }) => item) };
+}
+
+export async function findAddress(
+  postalCode: string,
+  ip: string,
+): Promise<PostalAddress> {
+  countAddressSearch(ip);
+  return lookupPostalCode(postalCode);
 }
 
 export * as CheckoutService from "./checkout.service.js";

@@ -5,6 +5,7 @@ import {
   OrderStatus,
 } from "@open-commerce/shared";
 import { Types } from "mongoose";
+import { createIpThrottle } from "../../internal/ip-throttle.js";
 import { CounterModel } from "../../models/counter.model.js";
 import { OrderModel } from "../../models/order.model.js";
 import { httpError, isDuplicateKey } from "../../utils/errors.js";
@@ -17,6 +18,12 @@ const MAX_OPEN_ORDERS = 3;
 const COUNTER_ID = "orders";
 /** O primeiro pedido é o 1001. */
 const NUMBER_OFFSET = 1000;
+
+const countNewOrder = createIpThrottle({
+  windowMs: 60 * 60_000,
+  max: 20,
+  message: "Muitos pedidos deste endereço. Tente de novo mais tarde.",
+});
 
 export interface PlacedOrderDto {
   token: string;
@@ -42,6 +49,17 @@ function soldOut(name: string) {
       ? "Um dos produtos não está mais disponível. Confira o carrinho."
       : `${name} não está mais disponível nessa quantidade. Confira o carrinho.`,
   );
+}
+
+function tooManyOpen() {
+  return httpError(
+    429,
+    "Você já tem pedidos esperando pagamento. Pague um deles ou aguarde o prazo acabar.",
+  );
+}
+
+function tooSlow() {
+  return httpError(409, "O pedido demorou demais. Tente de novo.");
 }
 
 /** O pedido que essa chave já criou, para responder o mesmo de novo. */
@@ -93,13 +111,44 @@ async function check(input: PlaceOrderInput) {
     status: OrderStatus.AWAITING_PAYMENT,
     placedAt: { $ne: null },
   });
-  if (open >= MAX_OPEN_ORDERS) {
-    throw httpError(
-      429,
-      "Você já tem pedidos esperando pagamento. Pague um deles ou aguarde o prazo acabar.",
-    );
-  }
+  if (open >= MAX_OPEN_ORDERS) throw tooManyOpen();
   return { cart, delivery };
+}
+
+/**
+ * O limite por e-mail que vale entre envios simultâneos: o índice único não
+ * deixa dois pedidos em aberto na mesma vaga. Ordenar os pedidos pelo `_id` não
+ * bastaria, porque ele é gerado antes da gravação e pode chegar fora de ordem.
+ */
+async function takeOpenSlot(orderId: Types.ObjectId): Promise<void> {
+  for (let openSlot = 1; openSlot <= MAX_OPEN_ORDERS; openSlot += 1) {
+    try {
+      const taken = await OrderModel.updateOne(
+        {
+          _id: orderId,
+          placedAt: null,
+          status: OrderStatus.AWAITING_PAYMENT,
+        },
+        { $set: { openSlot } },
+      );
+      if (taken.matchedCount === 0) throw tooSlow();
+      return;
+    } catch (error) {
+      if (!isDuplicateKey(error, "openSlot")) throw error;
+    }
+  }
+  throw tooManyOpen();
+}
+
+/**
+ * Reservar sempre na mesma ordem: com os mesmos itens em ordem trocada, dois
+ * pedidos levariam a última unidade um do outro e os dois seriam recusados.
+ */
+function inStockOrder<T extends { productId: string; variantId: string }>(
+  items: readonly T[],
+): T[] {
+  const key = ({ productId, variantId }: T) => `${productId}:${variantId}`;
+  return items.toSorted((a, b) => (key(a) < key(b) ? -1 : 1));
 }
 
 async function takeNumber(): Promise<number> {
@@ -111,12 +160,16 @@ async function takeNumber(): Promise<number> {
   return NUMBER_OFFSET + counter.value;
 }
 
-export async function place(input: PlaceOrderInput): Promise<PlacedOrderDto> {
+export async function place(
+  input: PlaceOrderInput,
+  ip: string,
+): Promise<PlacedOrderDto> {
   const { idempotencyKey } = input;
   // Antes da conferência: o próprio pedido já ocupa o estoque e conta no
   // limite do e-mail, e a repetição seria recusada por causa dele.
   const repeated = await findPlaced(idempotencyKey);
   if (repeated) return repeated;
+  countNewOrder(ip);
 
   let checked: Awaited<ReturnType<typeof check>>;
   try {
@@ -172,7 +225,8 @@ export async function place(input: PlaceOrderInput): Promise<PlacedOrderDto> {
   }
 
   try {
-    for (const item of order.items) {
+    await takeOpenSlot(order._id);
+    for (const item of inStockOrder(order.items)) {
       if (!item.reserved) continue;
       if (!(await OrderStockService.reserve(order._id, item))) {
         throw soldOut(item.name);
@@ -199,9 +253,7 @@ export async function place(input: PlaceOrderInput): Promise<PlacedOrderDto> {
         },
       },
     );
-    if (placed.matchedCount === 0) {
-      throw httpError(409, "O pedido demorou demais. Tente de novo.");
-    }
+    if (placed.matchedCount === 0) throw tooSlow();
     return { token: order.token, number, paymentUrl: null };
   } catch (error) {
     try {

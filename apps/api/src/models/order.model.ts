@@ -118,6 +118,17 @@ export class OrderEvent {
   { number: 1 },
   { unique: true, partialFilterExpression: { number: { $type: "number" } } },
 )
+// Uma vaga por pedido em aberto. Sair de "aguardando pagamento" libera a vaga.
+@index(
+  { "customer.email": 1, openSlot: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      status: OrderStatus.AWAITING_PAYMENT,
+      openSlot: { $type: "number" },
+    },
+  },
+)
 @index({ createdAt: -1, _id: -1 })
 @index({ status: 1, createdAt: -1, _id: -1 })
 @index({ status: 1, expiresAt: 1 })
@@ -150,6 +161,10 @@ export class Order extends TimeStamps {
 
   @prop({ type: () => String, enum: OrderCancelReason, default: null })
   public cancelReason!: OrderCancelReason | null;
+
+  /** Vaga do e-mail entre os pedidos em aberto, a partir de 1. */
+  @prop({ type: () => Number, default: null })
+  public openSlot!: number | null;
 
   /** null enquanto o estoque é reservado; esses pedidos não aparecem. */
   @prop({ type: () => Date, default: null })

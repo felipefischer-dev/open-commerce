@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import type { Writable } from "node:stream";
 import {
   DeliveryMethod,
   ProductStatus,
@@ -8,7 +9,7 @@ import {
 } from "@open-commerce/shared";
 import type { FastifyInstance } from "fastify";
 import { MongoMemoryServer } from "mongodb-memory-server-core";
-import mongoose from "mongoose";
+import mongoose, { Types } from "mongoose";
 import type { PlacedOrderDto } from "../services/checkout/place-order.service.js";
 import type { SaveDeliverySettingsInput } from "../services/delivery-settings/delivery-settings.schema.js";
 import type { DeliverySettingsDto } from "../services/delivery-settings/delivery-settings.service.js";
@@ -81,7 +82,13 @@ export interface Shop {
 }
 
 /** API completa para os testes de venda, com ou sem o Mercado Pago. */
-export async function startShop({ payments = true } = {}): Promise<Shop> {
+export async function startShop({
+  payments = true,
+  logStream,
+}: {
+  payments?: boolean;
+  logStream?: Writable;
+} = {}): Promise<Shop> {
   const mongo = await MongoMemoryServer.create();
   process.env.MONGODB_URI = mongo.getUri("test");
   process.env.JWT_SECRET = JWT_SECRET;
@@ -91,7 +98,7 @@ export async function startShop({ payments = true } = {}): Promise<Shop> {
   process.env.STORE_URL = "https://loja.example.com/";
   // O env é lido na importação, então o servidor só entra depois.
   const { buildServer } = await import("../infra/server.js");
-  const app = await buildServer();
+  const app = await buildServer({ logStream });
   const { UserModel } = await import("../models/user.model.js");
   const { ProductModel } = await import("../models/product.model.js");
   const { OrderModel } = await import("../models/order.model.js");
@@ -200,6 +207,23 @@ export async function startShop({ payments = true } = {}): Promise<Shop> {
       await mongo.stop();
     },
   };
+}
+
+/** Grava uma foto direto no banco, sem o armazenamento. */
+export async function addPhoto(productId: string): Promise<string> {
+  const { ProductModel } = await import("../models/product.model.js");
+  const fileId = randomUUID();
+  await ProductModel.updateOne(
+    { _id: productId },
+    {
+      $set: {
+        images: [
+          { _id: new Types.ObjectId(), fileId, width: 1, height: 1, alt: "" },
+        ],
+      },
+    },
+  );
+  return `/media/${fileId}-sm.webp`;
 }
 
 /** Uma variação sem opções, com o estoque pedido. */

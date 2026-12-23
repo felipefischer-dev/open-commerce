@@ -4,8 +4,9 @@ import {
   OrderCancelReason,
   OrderStatus,
 } from "@open-commerce/shared";
-import type { Types } from "mongoose";
+import { Types } from "mongoose";
 import { type Order, OrderModel } from "../../models/order.model.js";
+import { ProductModel } from "../../models/product.model.js";
 import { httpError } from "../../utils/errors.js";
 import { OrderStockService } from "./order-stock.service.js";
 import type { AdvanceOrderInput, ListOrdersInput } from "./orders.schema.js";
@@ -382,10 +383,47 @@ async function forEachOrder<T extends { _id: Types.ObjectId }>(
 }
 
 /**
+ * Reservas antigas de pedidos que não existem mais. Acontece quando a varredura
+ * apaga um pedido travado, e ele ainda reserva antes de o processo cair. Um
+ * pedido em criação fica de fora: é gravado antes de reservar e é recente.
+ */
+async function findOrphans(limit: Date) {
+  // Sem índice: a lista de produtos é pequena, e ele pesaria em cada venda.
+  const products = await ProductModel.find({
+    "reservations.0": { $exists: true },
+  })
+    .select("reservations")
+    .lean();
+  const old = products.flatMap(({ _id, reservations }) =>
+    reservations.flatMap(({ orderId, variantId, quantity }) => {
+      if (!Types.ObjectId.isValid(orderId)) return [];
+      const order = new Types.ObjectId(orderId);
+      if (order.getTimestamp() >= limit) return [];
+      const item = {
+        productId: String(_id),
+        variantId,
+        quantity,
+        reserved: true,
+      };
+      return [{ _id: order, items: [item] }];
+    }),
+  );
+  // Depois dos produtos: um pedido que sumiu daqui não volta a existir.
+  const existing = await OrderModel.find({
+    _id: { $in: old.map(({ _id }) => _id) },
+  })
+    .select("_id")
+    .lean();
+  const known = new Set(existing.map(({ _id }) => String(_id)));
+  return old.filter(({ _id }) => !known.has(String(_id)));
+}
+
+/**
  * Cancela os pedidos vencidos e termina o que uma queda deixou pela metade.
  * Cada passo é uma escrita condicional, então duas varreduras podem coincidir.
  */
 export async function sweep(now = new Date()): Promise<void> {
+  const unplacedLimit = new Date(now.getTime() - UNPLACED_LIMIT_MS);
   const expired = await OrderModel.find({
     status: OrderStatus.AWAITING_PAYMENT,
     expiresAt: { $lte: now },
@@ -406,11 +444,17 @@ export async function sweep(now = new Date()): Promise<void> {
 
   const abandoned = await OrderModel.find({
     placedAt: null,
-    createdAt: { $lt: new Date(now.getTime() - UNPLACED_LIMIT_MS) },
+    createdAt: { $lt: unplacedLimit },
   })
     .select("items")
     .lean();
   await forEachOrder(abandoned, "descartar", OrderStockService.discard);
+
+  await forEachOrder(
+    await findOrphans(unplacedLimit),
+    "devolver a reserva sem",
+    OrderStockService.release,
+  );
 }
 
 export * as OrdersService from "./orders.service.js";

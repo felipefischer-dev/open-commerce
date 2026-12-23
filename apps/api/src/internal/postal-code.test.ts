@@ -50,6 +50,34 @@ describe("busca de endereço pelo CEP", { concurrency: false }, () => {
     }
   });
 
+  test("guarda também o CEP que não existe", async () => {
+    const lookup = createPostalCodeLookup(viaCep.url);
+    await assert.rejects(lookup("22222222"), { statusCode: 404 });
+    await assert.rejects(lookup("22222222"), { statusCode: 404 });
+    assert.deepEqual(viaCep.requests, ["22222222"]);
+  });
+
+  test("buscas simultâneas do mesmo CEP viram uma só", async () => {
+    const lookup = createPostalCodeLookup(viaCep.url);
+    viaCep.answers.set("80000000", { status: 500, body: "{}" });
+    const failed = await Promise.allSettled([
+      lookup("80000000"),
+      lookup("80000000"),
+    ]);
+    assert.ok(failed.every(({ status }) => status === "rejected"));
+    assert.equal(viaCep.requests.length, 1);
+
+    // A falha não prende o CEP: a próxima busca pergunta de novo.
+    viaCep.answers.set("80000000", { body: FOUND });
+    const found = await Promise.all([
+      lookup("80000000"),
+      lookup("80000000"),
+      lookup("80000000"),
+    ]);
+    assert.ok(found.every(({ city }) => city === "Curitiba"));
+    assert.equal(viaCep.requests.length, 2);
+  });
+
   test("falha do serviço é 502 e não fica guardada", async () => {
     const failure = {
       statusCode: 502,
