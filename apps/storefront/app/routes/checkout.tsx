@@ -5,7 +5,9 @@ import { PageMeta } from "@/components/page-meta";
 import { PageTitle } from "@/components/page-title";
 import { ContactLinks } from "@/components/seller";
 import { useCart } from "@/hooks/use-cart";
+import { attemptStore } from "@/lib/attempt-store";
 import type { Cart } from "@/lib/cart";
+import { openDoubts } from "@/lib/order-attempt";
 import { hasContact } from "@/lib/purchase";
 import { useStore } from "@/lib/store";
 
@@ -48,6 +50,13 @@ export default function CheckoutPage() {
             <p className="text-lg">
               Seu carrinho está vazio. Escolha um produto para comprar.
             </p>
+            {/* Outra aba pode esvaziar o carrinho antes de a resposta se perder. */}
+            {openDoubts(attemptStore.read(), Date.now()).length > 0 ? (
+              <p role="alert" className="mt-3 max-w-prose">
+                O envio que você fez há pouco pode ter criado um pedido. Confira
+                o seu e-mail ou fale com a loja antes de comprar de novo.
+              </p>
+            ) : null}
             <Link to="/produtos" className="mt-5 btn">
               Ver os produtos
             </Link>

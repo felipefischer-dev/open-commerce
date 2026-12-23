@@ -742,6 +742,7 @@ for (const theme of Object.values(StoreTheme)) {
       failure: string | null = null,
       changes: string[] = [],
       doubt = false,
+      unlike = false,
     ) =>
       words(
         main(
@@ -754,6 +755,7 @@ for (const theme of Object.values(StoreTheme)) {
               sending={false}
               failure={failure}
               doubt={doubt}
+              unlike={unlike}
             />
           )),
         ),
@@ -786,6 +788,9 @@ for (const theme of Object.values(StoreTheme)) {
       const quote = quoteOf([quoted("1")]);
       const text = review(quote, deliveryOption(), null, [], true);
       assert.match(text, /pode ter criado um pedido.*Fazer pedido e pagar/);
+      assert.doesNotMatch(text, /dados diferentes/);
+      const other = review(quote, deliveryOption(), null, [], true, true);
+      assert.match(other, /um pedido\. Com dados diferentes, .* Confira o seu/);
       assert.doesNotMatch(review(quote, deliveryOption()), /pode ter criado/);
     });
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  isUnlikeDoubts,
   NO_ATTEMPTS,
   newKey,
   openDoubts,
@@ -68,12 +69,32 @@ test("a dúvida continua quando os dados mudam e o outro envio é recusado", () 
   const lost = startAttempt(NO_ATTEMPTS, CONTENT, 0);
   const other = startAttempt(lost.attempts, OTHER, MINUTE);
   const refused = settleAttempt(other.attempts, other.key, false);
-  assert.deepEqual(openDoubts(refused, 2 * MINUTE), [
-    { key: lost.key, createdAt: 0 },
-  ]);
+  assert.deepEqual(openDoubts(refused, 2 * MINUTE), [lost.attempts.last]);
   assert.equal(openDoubts(refused, 60 * MINUTE).length, 0);
   // O pedido com aquela chave chegou.
   assert.deepEqual(settleAttempt(refused, lost.key, true).doubts, []);
+});
+
+test("desfazer a mudança repete o envio que ficou em dúvida", () => {
+  const lost = startAttempt(NO_ATTEMPTS, CONTENT, 0);
+  const other = startAttempt(lost.attempts, OTHER, MINUTE);
+  const stored = JSON.stringify(
+    settleAttempt(other.attempts, other.key, false),
+  );
+  const refused = parseAttempts(stored);
+  const again = startAttempt(refused, CONTENT, 2 * MINUTE);
+  assert.deepEqual([again.key, again.wasUnsure], [lost.key, true]);
+  // O prazo da chave é o do primeiro envio.
+  assert.equal(again.attempts.last?.createdAt, 0);
+  assert.equal(repeatedKey(refused, CONTENT, 50 * MINUTE), null);
+});
+
+test("só são dados diferentes os que nenhum envio em dúvida tem", () => {
+  const { attempts } = startAttempt(NO_ATTEMPTS, CONTENT, 0);
+  assert.equal(isUnlikeDoubts(attempts, CONTENT, 1), false);
+  assert.equal(isUnlikeDoubts(attempts, OTHER, 1), true);
+  // A chave venceu e o pedido será outro, mas com os mesmos dados.
+  assert.equal(isUnlikeDoubts(attempts, CONTENT, 55 * MINUTE), false);
 });
 
 test("depois do pedido criado, comprar o mesmo de novo é outro pedido", () => {
@@ -86,7 +107,7 @@ test("nada do que foi digitado fica guardado", () => {
   const { attempts } = startAttempt(NO_ATTEMPTS, CONTENT, 0, () => "chave-1");
   const { mark = "", ...rest } = attempts.last ?? {};
   assert.deepEqual(rest, { key: "chave-1", createdAt: 0 });
-  assert.deepEqual(attempts.doubts, [rest]);
+  assert.deepEqual(attempts.doubts, [attempts.last]);
   assert.match(mark, /^[0-9a-z]{1,11}$/);
   // Com outra chave, o mesmo conteúdo dá outra marca.
   const other = startAttempt(NO_ATTEMPTS, CONTENT, 0, () => "chave-2");
@@ -97,6 +118,8 @@ test("o que não serve é ignorado", () => {
   for (const text of ["{", "null", "[]", "1", '{"last":{"key":"a"}}']) {
     assert.deepEqual(parseAttempts(text), NO_ATTEMPTS, text);
   }
-  const text = '{"last":1,"doubts":[{"key":"a"},{"key":"b","createdAt":1}]}';
-  assert.deepEqual(parseAttempts(text).doubts, [{ key: "b", createdAt: 1 }]);
+  const good = { key: "b", mark: "x", createdAt: 1 };
+  const bad = [{ key: "a" }, { ...good, mark: 1 }];
+  const text = JSON.stringify({ last: 1, doubts: [...bad, good] });
+  assert.deepEqual(parseAttempts(text), { last: null, doubts: [good] });
 });

@@ -96,6 +96,7 @@ export function CheckoutReview({
   sending,
   failure,
   doubt,
+  unlike,
 }: {
   quote: CheckoutQuote;
   option: DeliveryOption | null;
@@ -105,8 +106,10 @@ export function CheckoutReview({
   sending: boolean;
   /** Por que o último envio não deu certo. */
   failure: string | null;
-  /** Um envio diferente deste ficou sem resposta. */
+  /** Outro envio ficou sem resposta. */
   doubt: boolean;
+  /** Os dados da tela não são os de nenhum envio sem resposta. */
+  unlike: boolean;
 }) {
   const blocked = hasProblem(quote);
   return (
@@ -148,9 +151,9 @@ export function CheckoutReview({
         <div role="status">
           {doubt && !blocked ? (
             <p className="mb-3">
-              O envio que você fez há pouco pode ter criado um pedido. Com dados
-              diferentes, este será outro. Confira o seu e-mail ou fale com a
-              loja.
+              O envio que você fez há pouco pode ter criado um pedido.{" "}
+              {unlike ? "Com dados diferentes, este será outro. " : null}
+              Confira o seu e-mail ou fale com a loja.
             </p>
           ) : null}
         </div>

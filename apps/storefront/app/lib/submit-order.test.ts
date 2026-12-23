@@ -77,6 +77,8 @@ function draft(changes: Partial<Draft> = {}): Draft {
   };
 }
 
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
 /** O navegador e a loja de mentira. `steps` conta o que houve, em ordem. */
 function start(changes: Partial<SubmitWorld> = {}) {
   const steps: string[] = [];
@@ -113,9 +115,9 @@ function start(changes: Partial<SubmitWorld> = {}) {
       steps.push("endereço");
       kept.path = path;
     },
-    isAt: (path) => kept.path === path,
-    showOrder: async () => {
+    showOrder: async (path) => {
       steps.push("pedido");
+      submitter.goingTo(path);
     },
     open: (url) => steps.push(`abre ${url}`),
     focusPage: () => steps.push("foco"),
@@ -156,7 +158,7 @@ test("se o roteador recarregar a página, o pedido já está guardado", async ()
   // Ele nunca responde: o documento está sendo trocado.
   const { submit, kept } = start({ showOrder: () => new Promise(() => {}) });
   void submit();
-  await new Promise((resolve) => setImmediate(resolve));
+  await tick();
   assert.deepEqual(kept.cart, [line("2")]);
   assert.deepEqual(kept.attempts, NO_ATTEMPTS);
   assert.equal(kept.path, PATH);
@@ -188,12 +190,15 @@ test("clicar de novo durante o envio não manda outro", async () => {
       }),
   });
   const first = submit();
-  await submit();
+  // Sem esperar: um segundo envio nunca teria resposta.
+  void submit();
+  await tick();
   assert.equal(sent.length, 1);
   answer(PLACED);
   await first;
   // O pedido existe e a página está trocando.
-  await submit();
+  void submit();
+  await tick();
   assert.equal(sent.length, 1);
 });
 
@@ -281,13 +286,73 @@ test("quem sai da página não é levado ao pagamento, e a dúvida fica", async 
   await submit();
   assert.deepEqual(steps, ["envio"]);
   assert.equal(openDoubts(kept.attempts, 0).length, 1);
-  const away = start({
-    showOrder: async () => {
-      away.kept.path = "/produtos";
+});
+
+test("quem sai no meio do envio não recebe o aviso de falha", async () => {
+  const { submitter, submit, kept } = start({
+    send: async () => {
+      submitter.stop();
+      throw lost;
     },
   });
-  await away.submit();
-  assert.equal(away.steps.at(-1), "endereço");
+  await submit();
+  assert.equal(kept.failure, null);
+  assert.equal(openDoubts(kept.attempts, 0).length, 1);
+});
+
+test("um link clicado com o pedido abrindo vale mais que o pagamento", async () => {
+  // O endereço já é o do pedido; só o roteador sabe que a pessoa desviou.
+  for (const end of [async () => {}, fails(new Error("rota"))]) {
+    const { submitter, submit, kept, steps } = start({
+      showOrder: (path) => {
+        submitter.goingTo(path);
+        submitter.goingTo("/carrinho");
+        return end();
+      },
+    });
+    await submit();
+    assert.equal(kept.path, PATH);
+    assert.equal(steps.at(-1), "endereço");
+    assert.deepEqual(kept.cart, [line("2")]);
+  }
+});
+
+test("um link clicado durante o envio não é desfeito pelo pedido", async () => {
+  const { submitter, submit, kept, steps } = start({
+    send: async () => {
+      submitter.goingTo("/carrinho");
+      return PLACED;
+    },
+  });
+  await submit();
+  assert.equal(steps.at(-1), "endereço");
+  // Nada se perde: o pedido existe, e o carrinho já não tem os itens dele.
+  assert.deepEqual(kept.attempts, NO_ATTEMPTS);
+  assert.deepEqual(kept.cart, [line("2")]);
+});
+
+test("ir para outra parte da mesma página não é sair", async () => {
+  const { submitter, submit, steps } = start({
+    send: async () => {
+      submitter.goingTo("/carrinho");
+      submitter.goingTo(null);
+      return PLACED;
+    },
+  });
+  await submit();
+  assert.equal(steps.at(-1), `abre ${PAY}`);
+});
+
+test("desfeita a mudança, o envio usa a chave que ficou em dúvida", async () => {
+  const errors: unknown[] = [lost, new ShopperError(409, "x"), lost];
+  const { submit, sent } = start({ send: () => fails(errors.shift())() });
+  await submit();
+  await submit({ form: { ...FORM, note: "Outra" } });
+  await submit();
+  assert.deepEqual(
+    sent.map(({ idempotencyKey }) => idempotencyKey),
+    ["chave-1", "chave-2", "chave-1"],
+  );
 });
 
 const { form, option, quote } = draft();

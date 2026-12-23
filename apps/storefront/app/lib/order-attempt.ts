@@ -9,19 +9,13 @@ export interface OrderAttempt {
   createdAt: number;
 }
 
-/** Um envio que ficou sem resposta: o pedido pode existir. */
-export interface OrderDoubt {
-  key: string;
-  createdAt: number;
-}
-
 /**
- * As dúvidas ficam à parte do envio de agora: mudar os dados troca a chave, mas
- * não desfaz o pedido que a anterior pode ter criado.
+ * As dúvidas, envios que ficaram sem resposta, ficam à parte do de agora: mudar
+ * os dados troca a chave, mas não desfaz o pedido que a anterior pode ter criado.
  */
 export interface OrderAttempts {
   last: OrderAttempt | null;
-  doubts: readonly OrderDoubt[];
+  doubts: readonly OrderAttempt[];
 }
 
 export const NO_ATTEMPTS: OrderAttempts = { last: null, doubts: [] };
@@ -77,25 +71,41 @@ function isFresh(
   return now >= createdAt && now - createdAt < maxAgeMs;
 }
 
-/** A chave que este conteúdo usaria de novo, ou null: seria outro pedido. */
+function isSame({ key, mark }: OrderAttempt, content: string): boolean {
+  return mark === digest(key + content);
+}
+
+/**
+ * A chave que este conteúdo usaria de novo, ou null: seria outro pedido. Quem
+ * muda os dados e volta atrás repete o envio que ficou em dúvida.
+ */
 export function repeatedKey(
-  { last }: OrderAttempts,
+  { last, doubts }: OrderAttempts,
   content: string,
   now: number,
 ): string | null {
-  return last &&
-    isFresh(last, now, MAX_AGE_MS) &&
-    last.mark === digest(last.key + content)
-    ? last.key
-    : null;
+  const known = last ? [last, ...doubts] : doubts;
+  const same = known.find(
+    (attempt) => isFresh(attempt, now, MAX_AGE_MS) && isSame(attempt, content),
+  );
+  return same?.key ?? null;
 }
 
 /** Envios de há pouco que podem ter virado pedido sem a pessoa saber. */
 export function openDoubts(
   { doubts }: OrderAttempts,
   now: number,
-): readonly OrderDoubt[] {
+): readonly OrderAttempt[] {
   return doubts.filter((doubt) => isFresh(doubt, now, DOUBT_MS));
+}
+
+/** Nenhum dos envios em dúvida tem estes dados. */
+export function isUnlikeDoubts(
+  attempts: OrderAttempts,
+  content: string,
+  now: number,
+): boolean {
+  return openDoubts(attempts, now).every((doubt) => !isSame(doubt, content));
 }
 
 export interface StartedAttempt {
@@ -119,13 +129,11 @@ export function startAttempt(
   // Recusado, o pedido não existe: a hora dele é a deste envio. Na dúvida, vale
   // a do primeiro, que pode ter criado o pedido.
   const createdAt = doubt?.createdAt ?? now;
+  const last = { key, mark: digest(key + content), createdAt };
   return {
     key,
     wasUnsure: doubt !== undefined,
-    attempts: {
-      last: { key, mark: digest(key + content), createdAt },
-      doubts: doubt ? doubts : [...doubts, { key, createdAt }],
-    },
+    attempts: { last, doubts: doubt ? doubts : [...doubts, last] },
   };
 }
 
@@ -142,19 +150,17 @@ export function settleAttempt(
   };
 }
 
-function isDoubt(value: unknown): value is OrderDoubt {
+function isAttempt(value: unknown): value is OrderAttempt {
   return (
     typeof value === "object" &&
     value !== null &&
     "key" in value &&
+    "mark" in value &&
     "createdAt" in value &&
     typeof value.key === "string" &&
+    typeof value.mark === "string" &&
     typeof value.createdAt === "number"
   );
-}
-
-function isAttempt(value: unknown): value is OrderAttempt {
-  return isDoubt(value) && "mark" in value && typeof value.mark === "string";
 }
 
 /** O que está guardado. O que não serve é ignorado. */
@@ -170,7 +176,7 @@ export function parseAttempts(text: string): OrderAttempts {
     last: "last" in value && isAttempt(value.last) ? value.last : null,
     doubts:
       "doubts" in value && Array.isArray(value.doubts)
-        ? value.doubts.filter(isDoubt)
+        ? value.doubts.filter(isAttempt)
         : [],
   };
 }

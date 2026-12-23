@@ -31,7 +31,7 @@ import {
   settleDestination,
 } from "@/lib/checkout-form";
 import { contactAction } from "@/lib/contact";
-import { openDoubts, repeatedKey } from "@/lib/order-attempt";
+import { isUnlikeDoubts, openDoubts, repeatedKey } from "@/lib/order-attempt";
 import { MAX_LENGTHS } from "@/lib/order-input";
 import { isCalculated } from "@/lib/quote-checks";
 import { UNCERTAIN_ORDER } from "@/lib/shopper-error";
@@ -120,15 +120,12 @@ export function Checkout({
 
   const now = Date.now();
   const attempts = attemptStore.read();
-  const repeated =
-    option &&
-    repeatedKey(
-      attempts,
-      orderContent(settleDestination(form), option, quote),
-      now,
-    );
-  /** Um envio sem resposta, diferente do que está na tela agora. */
+  const content =
+    option && orderContent(settleDestination(form), option, quote);
+  const repeated = content && repeatedKey(attempts, content, now);
+  /** Um envio sem resposta, além do que o botão repetiria agora. */
   const doubt = openDoubts(attempts, now).some(({ key }) => key !== repeated);
+  const unlike = content !== null && isUnlikeDoubts(attempts, content, now);
 
   function edit(change: (form: CheckoutForm) => CheckoutForm): void {
     if (!sending) updateCheckoutForm(change);
@@ -377,6 +374,7 @@ export function Checkout({
               failure === UNCERTAIN_ORDER && doubt && !repeated ? null : failure
             }
             doubt={doubt}
+            unlike={unlike}
           />
         </div>
       </form>

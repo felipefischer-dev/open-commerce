@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { type BlockerFunction, useBlocker, useNavigate } from "react-router";
 import { changeCart } from "@/hooks/use-cart";
 import { updateCheckoutForm } from "@/hooks/use-checkout-form";
 import { attemptStore } from "@/lib/attempt-store";
@@ -25,16 +25,34 @@ export function useSubmitOrder(): OrderSubmitter {
       },
       now: Date.now,
       replaceUrl: (path) => {
+        // Depois de um Voltar, o endereço já é o da outra página.
+        if (window.location.pathname !== "/finalizar") return;
         // O estado é do roteador, que conta as páginas por ele.
         window.history.replaceState(window.history.state, "", path);
       },
-      isAt: (path) => window.location.pathname === path,
       showOrder: async (path) => {
         await go.current(path, { replace: true });
       },
-      open: (url) => window.location.assign(url),
+      open: (url) => {
+        // O Voltar abre o pedido na altura em que a pessoa saiu daqui.
+        window.scrollTo(0, 0);
+        window.location.assign(url);
+      },
       focusPage: () => document.getElementById("conteudo")?.focus(),
     }),
+  );
+  // Não segura ninguém: é como o roteador conta, na hora do clique, aonde vai.
+  useBlocker(
+    useCallback<BlockerFunction>(
+      ({ currentLocation, nextLocation }) => {
+        const { pathname } = nextLocation;
+        submitter.goingTo(
+          pathname === currentLocation.pathname ? null : pathname,
+        );
+        return false;
+      },
+      [submitter],
+    ),
   );
   useEffect(() => submitter.stop, [submitter]);
   return submitter;

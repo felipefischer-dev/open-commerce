@@ -196,6 +196,7 @@ export function CheckoutDelivery({
   const busy = loading || lookup.searching;
 
   function repeat(): void {
+    if (locked) return;
     // O botão clicado some: o foco sobe para o título da parte.
     title.current?.focus();
     retry();

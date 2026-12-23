@@ -62,8 +62,7 @@ export interface SubmitWorld {
   waits?: readonly number[];
   /** Troca o endereço da página, sem sair dela. */
   replaceUrl(path: string): void;
-  isAt(path: string): boolean;
-  /** Mostra o pedido no lugar desta página. */
+  /** Mostra o pedido no lugar desta página. Termina também se a pessoa desviar. */
   showOrder(path: string): Promise<void>;
   /** Sai da loja, ou recarrega tudo. */
   open(url: string): void;
@@ -88,6 +87,8 @@ function isStale({ form, option, result, searching }: Draft): boolean {
 
 export interface OrderSubmitter {
   submit(draft: Draft, screen: SubmitScreen): Promise<void>;
+  /** O roteador começou a ir para esta página; null: continua na mesma. */
+  goingTo(pathname: string | null): void;
   /** A pessoa saiu da página: a resposta não interessa mais. */
   stop(): void;
 }
@@ -96,6 +97,15 @@ export interface OrderSubmitter {
 export function createOrderSubmitter(world: SubmitWorld): OrderSubmitter {
   /** Vale na hora: o segundo clique chega antes de a tela mudar. */
   let current: AbortController | null = null;
+  /**
+   * Para onde o roteador vai. O endereço da janela não serve: ele já é o do
+   * pedido antes de a página abrir, e ainda não é o do link recém-clicado.
+   */
+  let heading: string | null = null;
+
+  function wentElsewhere(path: string): boolean {
+    return heading !== null && heading !== path;
+  }
 
   /**
    * O pedido existe. Tudo o que não pode se perder vem antes de trocar de página:
@@ -116,16 +126,17 @@ export function createOrderSubmitter(world: SubmitWorld): OrderSubmitter {
     world.clearForm();
     // No lugar desta: recarregar e o Voltar do Mercado Pago caem no pedido.
     world.replaceUrl(path);
+    const pay =
+      isPaymentUrl(paymentUrl) && (!wasUnsure || (await canPay(token)));
+    // Quem clicou em outro link fica onde escolheu, antes e depois de abrir.
+    if (wentElsewhere(path)) return;
     try {
       await world.showOrder(path);
     } catch {
-      world.open(path);
+      if (!wentElsewhere(path)) world.open(path);
       return;
     }
-    const pay =
-      isPaymentUrl(paymentUrl) && (!wasUnsure || (await canPay(token)));
-    // A pessoa pode ter seguido para outra página enquanto isso.
-    if (!world.isAt(path)) return;
+    if (wentElsewhere(path)) return;
     if (pay) world.open(paymentUrl);
     else world.focusPage();
   }
@@ -193,6 +204,9 @@ export function createOrderSubmitter(world: SubmitWorld): OrderSubmitter {
         return;
       }
       if (!signal.aborted) await finish(placed, draft, attempt);
+    },
+    goingTo(pathname) {
+      heading = pathname;
     },
     stop() {
       current?.abort();
