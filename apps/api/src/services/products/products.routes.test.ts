@@ -184,12 +184,12 @@ describe("products routes", { concurrency: false }, () => {
     assert.deepEqual(fresh.specs, []);
 
     const specs = [
-      { name: "Material", value: "Algodão" },
+      { name: "Material", value: "Algodão cru" },
       { name: "Gramatura", value: "180 g/m²" },
     ];
     const created = await create({
-      summary: "  Leve e macia ",
-      specs: [{ name: " Material ", value: " Algodão " }, specs[1]],
+      summary: "  Leve e\n macia ",
+      specs: [{ name: " Material ", value: " Algodão  cru " }, specs[1]],
     });
     assert.equal(created.summary, "Leve e macia");
     assert.deepEqual(created.specs, specs);
