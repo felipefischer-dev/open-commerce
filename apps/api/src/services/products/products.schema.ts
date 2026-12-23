@@ -3,13 +3,17 @@ import {
   PRODUCT_MAX_OPTIONS,
   PRODUCT_MAX_PRICE_CENTS,
   PRODUCT_MAX_PRODUCTION_DAYS,
+  PRODUCT_MAX_SPECS,
   PRODUCT_MAX_STOCK,
   PRODUCT_MAX_VARIANTS,
+  PRODUCT_SPEC_NAME_MAX_LENGTH,
+  PRODUCT_SPEC_VALUE_MAX_LENGTH,
+  PRODUCT_SUMMARY_MAX_LENGTH,
   ProductAvailability,
   ProductStatus,
 } from "@open-commerce/shared";
 import { z } from "zod";
-import { hasDuplicates, normalizeText } from "../../utils/text.js";
+import { hasDuplicates, normalizeText, toOneLine } from "../../utils/text.js";
 import {
   countCombinations,
   matchesCombinations,
@@ -31,6 +35,10 @@ export function text(label: string, min: number, max: number) {
     .trim()
     .min(min, required)
     .max(max, `Use até ${max} caracteres em: ${label}`);
+}
+
+function lineOfText(label: string, min: number, max: number) {
+  return text(label, min, max).overwrite(toOneLine);
 }
 
 function price(label: string) {
@@ -84,6 +92,22 @@ const optionSchema = z.object(
   "Opção inválida",
 );
 
+const specSchema = z.object(
+  {
+    name: lineOfText(
+      "o nome da linha da ficha",
+      1,
+      PRODUCT_SPEC_NAME_MAX_LENGTH,
+    ),
+    value: lineOfText(
+      "o valor da linha da ficha",
+      1,
+      PRODUCT_SPEC_VALUE_MAX_LENGTH,
+    ),
+  },
+  "Linha da ficha inválida",
+);
+
 const variantSchema = z.object(
   {
     id: objectId.optional(),
@@ -106,6 +130,20 @@ const productFieldsSchema = z.object(
   {
     name: text("o nome do produto", 1, 120),
     description: text("a descrição", 0, 5000),
+    // `summary` e `specs` ausentes mantêm o que está salvo.
+    summary: lineOfText("o resumo", 0, PRODUCT_SUMMARY_MAX_LENGTH).optional(),
+    specs: z
+      .array(specSchema, "Informe as linhas da ficha")
+      .max(
+        PRODUCT_MAX_SPECS,
+        `A ficha pode ter até ${PRODUCT_MAX_SPECS} linhas`,
+      )
+      .refine(
+        (specs) =>
+          !hasDuplicates(specs.map((spec) => normalizeText(spec.name))),
+        "A ficha tem linhas com o mesmo nome",
+      )
+      .optional(),
     status: z.enum(ProductStatus, "Situação do produto inválida"),
     availability: z.enum(ProductAvailability, "Forma de venda inválida"),
     priceCents: price("o preço do produto"),

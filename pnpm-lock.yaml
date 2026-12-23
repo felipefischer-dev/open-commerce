@@ -203,13 +203,19 @@ importers:
 
   apps/admin:
     dependencies:
-      '@fontsource-variable/bricolage-grotesque':
-        specifier: 5.3.2
-        version: 5.3.2
+      '@fontsource-variable/hanken-grotesk':
+        specifier: 5.3.1
+        version: 5.3.1
       '@fontsource-variable/instrument-sans':
         specifier: 5.3.1
         version: 5.3.1
-      '@fontsource-variable/newsreader':
+      '@fontsource-variable/literata':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource-variable/sofia-sans':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource-variable/sofia-sans-extra-condensed':
         specifier: 5.3.1
         version: 5.3.1
       '@open-commerce/shared':
@@ -337,13 +343,16 @@ importers:
 
   apps/storefront:
     dependencies:
-      '@fontsource-variable/bricolage-grotesque':
-        specifier: 5.3.2
-        version: 5.3.2
-      '@fontsource-variable/instrument-sans':
+      '@fontsource-variable/hanken-grotesk':
         specifier: 5.3.1
         version: 5.3.1
-      '@fontsource-variable/newsreader':
+      '@fontsource-variable/literata':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource-variable/sofia-sans':
+        specifier: 5.3.1
+        version: 5.3.1
+      '@fontsource-variable/sofia-sans-extra-condensed':
         specifier: 5.3.1
         version: 5.3.1
       '@open-commerce/shared':
@@ -839,14 +848,20 @@ packages:
   '@floating-ui/utils@0.2.13':
     resolution: {integrity: sha512-5dSoJ3TQsGLtUbvINWs/cpQv8VIzMF7s3axJYsYdhE7D8CFVwT60c3RTEuXZVCmwlIp36dqaeBQ5mvy4c0A2jg==}
 
-  '@fontsource-variable/bricolage-grotesque@5.3.2':
-    resolution: {integrity: sha512-Q4zdPkiFwxUc4xSvYU5fUrmBErcyiB/Il1ovE91Esz5GG/IzVHRK5GJsYmc/TINqlWnoM8UVqJkpjP7x2awYIQ==}
+  '@fontsource-variable/hanken-grotesk@5.3.1':
+    resolution: {integrity: sha512-ySeVPck2WO9F12RQchVM102SIfKWVR7mnP0cMBMO9XN2hKduqluDJkZ3mCVKRcWP9YaZj4ZZ9gKNitzGc9izFA==}
 
   '@fontsource-variable/instrument-sans@5.3.1':
     resolution: {integrity: sha512-wzGCv+XcXpLmEGHols6perKNHgP9yzf4Qvrr2Q7z10wb2SxAHmYJDsVzXSGhBrabKMalfFHBC0zOIL6MiGkK9A==}
 
-  '@fontsource-variable/newsreader@5.3.1':
-    resolution: {integrity: sha512-4Q0C5ZKVhL2s6H89ZGsbqdSkA7mc4mcbjw1281TLggSU5ukNrCmF4Ut+4FQmirV/uXzqJ8bw68oe6xRs+tDf3A==}
+  '@fontsource-variable/literata@5.3.1':
+    resolution: {integrity: sha512-7RoXGs8zRVm1XR8YIkRrc07hTm+63elDGzMLqBpxI4k99USlITpRBhAYUK7gpl/rNY1ZrMGAdHbi9yg7omPthA==}
+
+  '@fontsource-variable/sofia-sans-extra-condensed@5.3.1':
+    resolution: {integrity: sha512-+JhyCYCVBTiDXlJFJtPqPlYyGkPWoSfdhKoJn0gHbVdDLvnBlIbbZ8ub2VscyFbbIjjpPmw6iS2oSsBQQTfKxQ==}
+
+  '@fontsource-variable/sofia-sans@5.3.1':
+    resolution: {integrity: sha512-qjgEQNQ1HWPF43WRbzQ76zElXdy1wOmQTOE/yVR1Ako+O+NFp0cVZcEW6yUqsrSkrmkYHgniJI/ijTKZw9uQsQ==}
 
   '@img/colour@1.1.0':
     resolution: {integrity: sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ==}
@@ -4085,11 +4100,15 @@ snapshots:
 
   '@floating-ui/utils@0.2.13': {}
 
-  '@fontsource-variable/bricolage-grotesque@5.3.2': {}
+  '@fontsource-variable/hanken-grotesk@5.3.1': {}
 
   '@fontsource-variable/instrument-sans@5.3.1': {}
 
-  '@fontsource-variable/newsreader@5.3.1': {}
+  '@fontsource-variable/literata@5.3.1': {}
+
+  '@fontsource-variable/sofia-sans-extra-condensed@5.3.1': {}
+
+  '@fontsource-variable/sofia-sans@5.3.1': {}
 
   '@img/colour@1.1.0': {}
 

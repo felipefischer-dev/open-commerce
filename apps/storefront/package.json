@@ -11,12 +11,13 @@
     "build": "react-router build",
     "start": "react-router-serve ./build/server/index.js",
     "typecheck": "react-router typegen && tsc -p tsconfig.json --noEmit",
-    "test": "tsx --test \"app/**/*.test.ts\""
+    "test": "tsx --test \"app/**/*.test.ts\" \"app/**/*.test.tsx\""
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "5.3.2",
-    "@fontsource-variable/instrument-sans": "5.3.1",
-    "@fontsource-variable/newsreader": "5.3.1",
+    "@fontsource-variable/hanken-grotesk": "5.3.1",
+    "@fontsource-variable/literata": "5.3.1",
+    "@fontsource-variable/sofia-sans": "5.3.1",
+    "@fontsource-variable/sofia-sans-extra-condensed": "5.3.1",
     "@open-commerce/shared": "workspace:*",
     "@react-router/node": "8.5.3",
     "@react-router/serve": "8.5.3",
