@@ -20,7 +20,11 @@ export function quantityId(variantId: string): string {
   return `quantidade-${variantId}`;
 }
 
-function Thumb({ item }: { item: QuotedItem | undefined }) {
+export function Thumb({
+  item,
+}: {
+  item: Pick<QuotedItem, "name" | "thumbUrl"> | undefined;
+}) {
   // O orçamento não traz as medidas: a foto aparece inteira, sem corte.
   if (item?.thumbUrl) {
     return (

@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import {
   CartItemStatus,
   DeliveryMethod,
+  OrderStatus,
   STORE_THEME_LABELS,
   StoreTheme,
   TestimonialSource,
@@ -12,15 +13,29 @@ import { renderToString } from "react-dom/server";
 import { createRoutesStub } from "react-router";
 import { CartLine } from "@/components/cart-line";
 import { CartSummary } from "@/components/cart-summary";
+import { CheckoutDelivery } from "@/components/checkout-delivery";
+import { CheckoutReview } from "@/components/checkout-review";
+import { OrderView } from "@/components/order-view";
 import { ProductGrid, rowMax } from "@/components/product-grid";
 import { StoreFooter } from "@/components/store-footer";
 import { StoreHeader } from "@/components/store-header";
 import type { QuoteResult } from "@/hooks/use-quote";
+import { EMPTY_FORM } from "@/lib/checkout-form";
+import { deliveryDeadline } from "@/lib/delivery-texts";
 import type { HomeData } from "@/lib/home";
-import type { CatalogImage, QuotedItem, Store, Testimonial } from "@/lib/types";
+import type {
+  CatalogImage,
+  CheckoutQuote,
+  DeliveryOption,
+  Order,
+  QuotedItem,
+  Store,
+  Testimonial,
+} from "@/lib/types";
 import routes from "@/routes";
 import About from "@/routes/about";
 import CartPage from "@/routes/cart";
+import CheckoutPage from "@/routes/checkout";
 import Home from "@/routes/home";
 import ProductPage from "@/routes/product";
 import Products from "@/routes/products";
@@ -29,12 +44,15 @@ import {
   bareProduct,
   bareStore,
   deliveryOption,
+  EXPIRES_AT,
   fullStore,
   image,
   item,
   items,
+  orderOf,
   quoted,
   quoteOf,
+  TOKEN,
   testimonial,
   testimonials,
 } from "@/testing/fixtures";
@@ -550,6 +568,201 @@ for (const theme of Object.values(StoreTheme)) {
       assert.doesNotMatch(html, /finalizar|CEP/i);
       const message = encodeURIComponent("2 × Produto 1 (Cor: Azul)");
       assert.ok(html.includes(message));
+    });
+
+    test("finalizar sai do servidor sem dizer que o carrinho está vazio", () => {
+      const html = render(full, CheckoutPage, null, true);
+      checkPage(html);
+      assert.match(html, /<meta name="robots" content="noindex"/);
+      assert.match(html, /Abrindo o carrinho/);
+      assert.doesNotMatch(html, /está vazio/);
+      assert.match(html, /<noscript>.*ative o JavaScript.*WhatsApp/s);
+    });
+
+    const review = (
+      quote: CheckoutQuote,
+      option: DeliveryOption | null,
+      failure: string | null = null,
+      changes: string[] = [],
+    ) =>
+      words(
+        main(
+          render(full, () => (
+            <CheckoutReview
+              quote={quote}
+              option={option}
+              changes={changes}
+              busy={false}
+              sending={false}
+              failure={failure}
+            />
+          )),
+        ),
+      );
+
+    test("a revisão só fecha o total com a entrega escolhida", () => {
+      const quote = quoteOf([quoted("1")]);
+      const open = review(quote, null);
+      assert.match(open, /Entrega Escolha a forma de entrega/);
+      assert.doesNotMatch(open, /\bTotal R\$/);
+      const chosen = review(quote, deliveryOption());
+      assert.match(chosen, /Entrega R\$ 27,48 Total R\$ 87,38/);
+      assert.match(chosen, /Quem vende.*Lia Souza Costura ME/);
+      assert.match(chosen, /7 dias para desistir.*Como desistir/);
+      assert.match(chosen, /Fazer pedido e pagar.*abre no Mercado Pago/);
+      const arranged = review(quote, deliveryOption({ priceCents: null }));
+      assert.match(
+        arranged,
+        /Entrega A combinar com a loja Total sem a entrega R\$ 59,90/,
+      );
+    });
+
+    test("a revisão mostra a falha e o preço que mudou junto do botão", () => {
+      const quote = quoteOf([quoted("1")]);
+      const text = review(quote, null, "O preço mudou.", ["De 1 para 2."]);
+      assert.match(text, /O preço mudou\. .*De 1 para 2\. Fazer pedido/);
+    });
+
+    test("com um item esgotado, o botão dá lugar à saída", () => {
+      const gone = quoted("2", { status: CartItemStatus.UNAVAILABLE });
+      const quote = quoteOf([quoted("1"), gone]);
+      const text = review(quote, deliveryOption());
+      assert.match(text, /Produto 2: indisponível\. Voltar ao carrinho/);
+      assert.doesNotMatch(text, /Fazer pedido|\bTotal R\$/);
+    });
+
+    const delivery = (quote: CheckoutQuote, known = true) => {
+      const destination = known ? CURITIBA : null;
+      const form = { ...EMPTY_FORM, destination };
+      return words(
+        main(
+          render(full, () => (
+            <CheckoutDelivery
+              form={known ? { ...form, postalCode: "80010-000" } : form}
+              errors={{}}
+              lookup={{ searching: false, notice: null, type: () => {} }}
+              result={result({ quote, destination })}
+              option={null}
+              change={null}
+              message="Lista"
+              onCity={() => {}}
+              onState={() => {}}
+              onLeave={() => {}}
+              onChoose={() => {}}
+            />
+          )),
+        ),
+      );
+    };
+
+    test("as entregas têm preço, prazo e o que falta combinar", () => {
+      const pac = deliveryOption();
+      const arranged = deliveryOption({
+        id: "courier_arranged",
+        method: DeliveryMethod.COURIER_ARRANGED,
+        priceCents: null,
+        days: null,
+      });
+      const quote = quoteOf([quoted("1")], {
+        deliveryOptions: [pac, arranged],
+      });
+      const text = delivery(quote);
+      assert.ok(text.includes(deliveryDeadline(pac, quote.productionDays)));
+      assert.match(text, /Correios PAC R\$ 27,48/);
+      assert.match(text, /A combinar.*não entra no total/);
+      assert.match(delivery(quoteOf([quoted("1")]), false), /Informe o CEP/);
+      const none = delivery(quoteOf([quoted("1")]));
+      assert.match(none, /Nenhuma entrega .* Combinar pelo WhatsApp/);
+      const failed = delivery(quoteOf([quoted("1")], { carrierFailed: true }));
+      assert.match(failed, /Não deu para calcular o frete.*Tentar de novo/);
+      assert.doesNotMatch(failed, /Nenhuma entrega/);
+    });
+
+    const view = (
+      order: Order,
+      { now = Date.parse(EXPIRES_AT) - 1, returned = false } = {},
+    ) =>
+      main(
+        render(full, () => (
+          <OrderView
+            token={TOKEN}
+            order={order}
+            now={now}
+            returned={returned}
+            onRefresh={() => {}}
+          />
+        )),
+      );
+
+    test("o pedido só oferece pagamento enquanto dá para pagar", () => {
+      for (const status of Object.values(OrderStatus)) {
+        const text = words(view(orderOf({ status })));
+        assert.equal(
+          /Pagar agora/.test(text),
+          status === OrderStatus.AWAITING_PAYMENT,
+          status,
+        );
+        assert.match(text, /Total R\$ 147,28/);
+        assert.match(text, /Rua XV de Novembro, 1505, Apto 82/);
+        assert.match(text, /Guarde o link desta página/);
+      }
+      const expired = view(orderOf(), { now: Date.parse(EXPIRES_AT) });
+      assert.doesNotMatch(expired, /Pagar agora/);
+    });
+
+    test("o direito de desistir aparece, menos no pedido cancelado", () => {
+      for (const status of Object.values(OrderStatus)) {
+        const shown = /desistir em até 7 dias/.test(view(orderOf({ status })));
+        assert.equal(shown, status !== OrderStatus.CANCELED, status);
+      }
+    });
+
+    test("quem volta do Mercado Pago lê que a confirmação está a caminho", () => {
+      const hint = /Se você já pagou, a confirmação aparece aqui/;
+      assert.match(view(orderOf(), { returned: true }), hint);
+      assert.doesNotMatch(view(orderOf()), hint);
+      const paid = orderOf({ status: OrderStatus.PAID });
+      assert.doesNotMatch(view(paid, { returned: true }), hint);
+    });
+
+    test("sem JavaScript, o pagamento só tem link quando é seguro", () => {
+      const link = (paymentUrl: string) => view(orderOf({ paymentUrl }));
+      const safe = "https://www.mercadopago.com.br/pagar";
+      assert.ok(link(safe).includes(`<a href="${safe}"`));
+      assert.doesNotMatch(link("javascript:alert(1)"), /javascript:/);
+    });
+
+    test("a entrega combinada vira o próximo passo depois de paga", () => {
+      const arranged = {
+        method: DeliveryMethod.COURIER_ARRANGED,
+        name: "Entrega combinada",
+        description: "",
+        days: null,
+      };
+      const order = orderOf({ delivery: arranged, deliveryCents: null });
+      const paid = view({ ...order, status: OrderStatus.PAID });
+      assert.match(words(paid), /Combinar a entrega pelo WhatsApp/);
+      assert.ok(paid.includes(encodeURIComponent("pedido 1001")));
+      assert.match(words(paid), /Total sem a entrega R\$ 147,28/);
+      const done = view({ ...order, status: OrderStatus.DELIVERED });
+      assert.doesNotMatch(done, /Combinar a entrega/);
+    });
+
+    test("rastreio e local de retirada aparecem quando importam", () => {
+      const sent = { status: OrderStatus.SHIPPED, trackingCode: "AA123BR" };
+      assert.match(words(view(orderOf(sent))), /Código de rastreio: AA123BR/);
+      const pickup = orderOf({
+        status: OrderStatus.READY,
+        address: null,
+        delivery: {
+          method: DeliveryMethod.PICKUP,
+          name: "",
+          description: "Rua da Loja, 1",
+          days: 1,
+        },
+      });
+      const status = view(pickup).split("Itens</h2>")[0] ?? "";
+      assert.match(status, /Pronto para retirada.*Rua da Loja, 1/s);
     });
   });
 }
