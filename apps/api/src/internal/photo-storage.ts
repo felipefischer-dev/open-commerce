@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { discardObjects, putObject } from "../infra/storage.js";
+import { deleteObject, discardObjects, putObject } from "../infra/storage.js";
 import { MEDIA_CONTENT_TYPE, mediaKeys } from "../utils/media.js";
 import { processImage } from "./image-processing.js";
 
@@ -13,6 +13,19 @@ export interface StoredPhoto {
 /** Apaga os dois tamanhos. Uma falha do R2 vira log e não chega a quem chamou. */
 export async function discardPhoto(fileId: string): Promise<void> {
   await discardObjects(Object.values(mediaKeys(fileId)));
+}
+
+/**
+ * Apaga os dois tamanhos e lança a falha do R2, depois de esperar os dois.
+ * Repetir é seguro: apagar o que já não existe dá certo.
+ */
+export async function deletePhoto(fileId: string): Promise<void> {
+  const results = await Promise.allSettled(
+    Object.values(mediaKeys(fileId)).map(deleteObject),
+  );
+  for (const result of results) {
+    if (result.status === "rejected") throw result.reason;
+  }
 }
 
 /** Processa a foto e grava os dois tamanhos, ou nenhum. */

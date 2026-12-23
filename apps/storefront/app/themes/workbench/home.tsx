@@ -5,6 +5,7 @@ import { Photo } from "@/components/photo";
 import { ProductGrid } from "@/components/product-grid";
 import { PurchaseFacts } from "@/components/purchase-facts";
 import { SpecSheet } from "@/components/spec-sheet";
+import { Testimonials } from "@/components/testimonials";
 import { TileName, TypeTile } from "@/components/type-tile";
 import { openedLast } from "@/lib/home";
 import { homeSpecs, priceLabel } from "@/lib/product-texts";
@@ -131,7 +132,7 @@ function Story({ store }: { store: Store }) {
 }
 
 export function WorkbenchHome(props: HomeProps) {
-  const { store, view, total } = props;
+  const { store, view, total, testimonials } = props;
   const items = openedLast(props.items, [view.photo]);
   // Três peças viram três faixas: uma sozinha na grade pareceria resto.
   const bandCount = items.length === BANDS + 1 ? BANDS + 1 : BANDS;
@@ -162,6 +163,7 @@ export function WorkbenchHome(props: HomeProps) {
         </p>
       ) : null}
       <Story store={store} />
+      <Testimonials testimonials={testimonials} />
       <PurchaseFacts />
     </>
   );
