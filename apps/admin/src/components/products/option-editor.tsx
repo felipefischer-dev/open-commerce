@@ -1,11 +1,12 @@
 import { PRODUCT_MAX_OPTION_VALUES } from "@open-commerce/shared";
 import { Trash2, X } from "lucide-react";
-import { type KeyboardEvent, useId } from "react";
+import { useId } from "react";
 import { FieldError } from "@/components/field-error";
 import { FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ProductFormApi } from "@/hooks/use-product-form";
+import { onEnter } from "@/lib/keyboard";
 import { afterPointer } from "@/lib/pointer-gate";
 import {
   commitDraft,
@@ -19,12 +20,6 @@ import {
   OPTION_VALUE_MAX_LENGTH,
 } from "@/lib/product-limits";
 import { FIELD } from "@/lib/product-validation";
-
-function onEnter(event: KeyboardEvent, action: () => void): void {
-  if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-  event.preventDefault();
-  action();
-}
 
 export function OptionEditor({
   form,

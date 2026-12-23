@@ -15,9 +15,9 @@ world. Colour alone does not create it.
 | --- | --- |
 | How much, in total? | Price on the product; shipping quote by CEP on the product **and** cart; full total before leaving for payment |
 | When does it arrive? | Production time + delivery time, as one estimate, on product and checkout |
-| Can I return it? | One-line policy with a link, next to the buy button |
+| Can I return it? | 7-day right to withdraw in one line with a link, next to the buy button |
 | How do I pay? | Pix and card, named, next to the buy button |
-| Who is selling? | Store name, CNPJ/CPF, address and contact in the footer of every page |
+| Who is selling? | Legal name (razão social ou nome completo), CPF/CNPJ, address and contact in the footer of every page; legal name and document again near the order button (Decreto 7.962/2013, art. 2º) |
 
 - The total never grows after the shopper has seen it. A cost that is still unknown is named
   ("Frete calculado pelo CEP"), never omitted.
@@ -25,6 +25,14 @@ world. Colour alone does not create it.
 - Every personal field has a reason. If CPF is needed, say for what.
 - Leaving for Mercado Pago is announced on the button or beside it.
 - After payment, show the order number, what happens next and how to get help.
+- While the store has no online checkout, say how payment and shipping are arranged, in the
+  owner's words, before the button is pressed. Never only "a combinar".
+
+## Right to withdraw
+
+- 7 days from receipt, with a full refund that includes the original shipping (CDC, art. 49).
+- The store may not say the buyer loses the shipping.
+- State how to ask for it (Decreto 7.962/2013, art. 5º).
 
 ## Never
 
@@ -41,6 +49,12 @@ justifies them. If a request asks for one, say so and offer the honest version.
 
 A theme never prints a placeholder ("CNPJ 00.000.000/0000-00"). If the owner has not filled
 in a field, hide the line in the store and warn the owner in the admin.
+
+## Does this store look real?
+
+- For it: the store's own photos, a story with a person or a place, the seller's name and
+  address, texts that could only be about this store.
+- Against it: generic slogans ("Qualidade e confiança") and stock seals.
 
 ## Check before finishing
 

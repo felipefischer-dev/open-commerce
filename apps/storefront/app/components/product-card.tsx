@@ -1,71 +1,87 @@
 import { Link } from "react-router";
+import { FitText } from "@/components/fit-text";
 import { Photo } from "@/components/photo";
-import { priceLabel } from "@/lib/product-texts";
+import { TileName, TypeTile } from "@/components/type-tile";
+import type { PhotoSlots } from "@/lib/layout";
+import { availabilityTag, priceLabel } from "@/lib/product-texts";
 import type { CatalogItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-/**
- * O link do nome cobre o cartão inteiro. `featured` só muda o tema Ateliê, que
- * abre a lista com um produto grande.
- */
-export function ProductCard({
-  item,
-  eager,
-  featured,
-}: {
-  item: CatalogItem;
-  eager: boolean;
-  featured: boolean;
-}) {
+function Tag({ className, children }: { className: string; children: string }) {
   return (
-    <li
+    <p
       className={cn(
-        "relative flex min-w-0 flex-col market:rounded-lg market:border-2 market:border-foreground market:p-2",
-        featured &&
-          "atelier:col-span-full atelier:mb-4 atelier:sm:grid atelier:sm:grid-cols-2 atelier:sm:items-end atelier:sm:gap-10",
+        "rounded-[min(var(--radius),0.25rem)] bg-background px-2 py-1 font-sans text-[0.8125rem] leading-tight font-semibold tracking-normal text-foreground",
+        className,
       )}
     >
-      <Photo
-        image={item.cover}
-        eager={eager}
-        sizes={
-          featured
-            ? "(min-width: 40rem) 36rem, 100vw"
-            : "(min-width: 64rem) 18rem, (min-width: 40rem) 33vw, 50vw"
-        }
-        className={cn(
-          "photo-ratio w-full rounded-lg market:rounded-md",
-          item.soldOut && "opacity-60",
-        )}
-      />
-      <div className="flex grow flex-col pt-3 market:px-1 market:pb-1">
-        <h2
-          className={cn(
-            "font-display leading-snug wrap-anywhere atelier:text-xl market:font-bold",
-            featured && "atelier:text-3xl atelier:sm:text-5xl",
-          )}
+      {children}
+    </p>
+  );
+}
+
+/** O link do nome cobre o cartão inteiro: um link só, com um nome só. */
+export function ProductCard({
+  item,
+  heading: Heading,
+  slots,
+  eager,
+  photoClassName,
+  className,
+}: {
+  item: CatalogItem;
+  heading: "h2" | "h3";
+  slots: PhotoSlots;
+  eager: boolean;
+  /** Altura e cantos da foto. */
+  photoClassName: string;
+  className: string;
+}) {
+  const tag = availabilityTag(item);
+  const link = (
+    <Link
+      to={`/produtos/${item.slug}`}
+      className="decoration-1 underline-offset-4 after:absolute after:inset-0 hover:underline focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-(--ring)"
+    >
+      {item.cover ? (
+        <FitText text={item.name} className="card-name" />
+      ) : (
+        <TileName name={item.name} />
+      )}
+    </Link>
+  );
+  return (
+    <li className={cn("relative flex min-w-0 flex-col", className)}>
+      {item.cover ? (
+        <Photo
+          image={item.cover}
+          alt=""
+          slots={slots}
+          eager={eager}
+          className={photoClassName}
+        />
+      ) : (
+        <TypeTile
+          className={cn(photoClassName, "md:h-auto md:min-h-(--photo-h)")}
         >
-          <Link
-            to={`/produtos/${item.slug}`}
-            className="underline-offset-4 after:absolute after:inset-0 hover:underline"
-          >
-            {item.name}
-          </Link>
-        </h2>
-        <p
-          className={cn(
-            "mt-1 font-semibold atelier:font-normal atelier:text-muted-foreground",
-            "market:mt-auto market:self-start market:pt-2 market:font-display market:text-lg market:font-extrabold",
-            featured && "atelier:text-lg",
-          )}
-        >
-          <span className="market:inline-block market:rounded-sm market:bg-foreground market:px-2 market:py-0.5 market:text-background">
-            {priceLabel(item)}
-          </span>
-        </p>
-        {item.soldOut ? (
-          <p className="mt-1 text-sm text-muted-foreground">Esgotado</p>
+          {tag ? <Tag className="self-start">{tag}</Tag> : null}
+          <Heading>{link}</Heading>
+        </TypeTile>
+      )}
+      {item.cover && tag ? (
+        // O clique passa para o link que cobre o cartão.
+        <Tag className="pointer-events-none absolute top-3 left-3">{tag}</Tag>
+      ) : null}
+      <div className="pt-3 showcase:max-md:px-4 label:pt-4">
+        {item.cover ? <Heading>{link}</Heading> : null}
+        {item.summary ? (
+          <p className="line-clamp-2 text-[0.9375rem] text-muted-foreground label:text-base">
+            {item.summary}
+          </p>
         ) : null}
+        <p className="mt-1 text-[1.0625rem] font-semibold label:text-[1.3125rem] label:font-bold">
+          {priceLabel(item)}
+        </p>
       </div>
     </li>
   );

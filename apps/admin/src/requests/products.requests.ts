@@ -8,6 +8,8 @@ export interface CreateProductPayload
     Product,
     | "name"
     | "description"
+    | "summary"
+    | "specs"
     | "status"
     | "availability"
     | "priceCents"

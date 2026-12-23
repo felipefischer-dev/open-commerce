@@ -14,3 +14,8 @@ export function slugify(value: string, fallback: string): string {
     .replace(/^-+|-+$/g, "");
   return slug === "" ? fallback : slug;
 }
+
+/** Texto de uma linha: quebra e espaço repetido viram um espaço só. */
+export function toOneLine(value: string): string {
+  return value.trim().replace(/\s+/g, " ");
+}

@@ -1,7 +1,7 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
-import { UserRole } from "@open-commerce/shared";
+import { StoreImageSlot, UserRole } from "@open-commerce/shared";
 import type { FastifyInstance } from "fastify";
 import { MongoMemoryServer } from "mongodb-memory-server-core";
 import sharp from "sharp";
@@ -11,7 +11,7 @@ import {
   productInput,
 } from "../../testing/api-client.js";
 
-describe("products without photo storage", { concurrency: false }, () => {
+describe("API without photo storage", { concurrency: false }, () => {
   let mongo: MongoMemoryServer;
   let app: FastifyInstance;
   let api: ApiClient;
@@ -74,5 +74,14 @@ describe("products without photo storage", { concurrency: false }, () => {
     assert.equal(updated.json().name, "Regata");
     const removed = await api.send("DELETE", `/products/${product.id}`);
     assert.deepEqual(removed.json(), { ok: true });
+  });
+
+  test("a foto da loja responde 503 sem ler o arquivo", async () => {
+    const url = `/store/images/${StoreImageSlot.COVER}`;
+    // Sem arquivo no pedido, a leitura responderia 400.
+    const response = await api.send("POST", url);
+    assert.equal(response.statusCode, 503, response.body);
+    assert.equal((await api.send("DELETE", url)).statusCode, 404);
+    assert.equal((await api.send("GET", "/store")).json().cover, null);
   });
 });

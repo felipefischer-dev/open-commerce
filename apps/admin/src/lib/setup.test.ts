@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  ProductAvailability,
-  ProductStatus,
-  StoreTheme,
-} from "@open-commerce/shared";
+import { ProductAvailability, ProductStatus } from "@open-commerce/shared";
 import {
   FREIGHT_SANDBOX,
   isReady,
@@ -14,11 +10,11 @@ import {
   setupChecklist,
   setupSummary,
 } from "@/lib/setup";
+import { makeStore } from "@/lib/store.fixture";
 import type {
   DeliverySettings,
   Integrations,
   ProductSummary,
-  Store,
 } from "@/lib/types";
 
 const product: ProductSummary = {
@@ -31,19 +27,13 @@ const product: ProductSummary = {
   totalStock: 2,
   activeVariantCount: 1,
   thumbUrl: null,
+  coverSize: null,
   updatedAt: "2026-12-23T12:00:00.000Z",
 };
-const store: Store = {
-  name: "Oficina",
-  theme: StoreTheme.ESSENTIAL,
-  colors: { primary: "#1e3a5f", background: "#ffffff" },
-  document: "",
-  address: "",
+const store = makeStore({
   email: "loja@example.com",
   whatsapp: "41987654321",
-  returnPolicy: "",
-  revision: 1,
-};
+});
 const off: DeliverySettings = {
   city: "",
   state: "",

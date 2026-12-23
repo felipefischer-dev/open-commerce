@@ -1,6 +1,7 @@
 import {
   STORE_ADDRESS_MAX_LENGTH,
   STORE_EMAIL_MAX_LENGTH,
+  STORE_LEGAL_NAME_MAX_LENGTH,
   STORE_RETURN_POLICY_MAX_LENGTH,
 } from "@open-commerce/shared";
 import { FormField, TextareaField } from "@/components/form-field";
@@ -25,6 +26,15 @@ export function SellerSection({ form }: { form: StoreFormApi }) {
           procura isso antes de comprar.
         </p>
       ) : null}
+      <FormField
+        label="Razão social ou nome completo"
+        hint="A lei pede o nome de quem vende, junto do CPF ou CNPJ."
+        autoComplete="off"
+        maxLength={STORE_LEGAL_NAME_MAX_LENGTH}
+        value={state.legalName}
+        onChange={(event) => change({ legalName: event.target.value })}
+        {...form.field("legalName")}
+      />
       <div className="grid items-start gap-5 sm:grid-cols-2">
         <FormField
           label="CPF ou CNPJ"
@@ -75,7 +85,7 @@ export function SellerSection({ form }: { form: StoreFormApi }) {
       />
       <TextareaField
         label="Trocas e devoluções"
-        hint="Prazo, quem paga o envio e como pedir. Vira uma página da loja. Em compra pela internet, a lei dá 7 dias para desistir depois de receber."
+        hint="Como pedir a troca ou a devolução. A loja já mostra o direito de desistir em até 7 dias depois de receber, com devolução de tudo, inclusive o frete."
         maxLength={STORE_RETURN_POLICY_MAX_LENGTH}
         value={state.returnPolicy}
         onChange={(event) => change({ returnPolicy: event.target.value })}

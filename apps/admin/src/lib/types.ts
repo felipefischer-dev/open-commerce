@@ -2,6 +2,7 @@ import type {
   DeliveryMethod,
   OrderCancelReason,
   OrderStatus,
+  PhotoSize,
   ProductAvailability,
   ProductStatus,
   StoreColors,
@@ -45,6 +46,12 @@ export interface ProductVariant {
   active: boolean;
 }
 
+/** Uma linha da ficha, como "Material" e "Lona encerada". */
+export interface ProductSpec {
+  name: string;
+  value: string;
+}
+
 export interface ProductPackage {
   weightGrams: number;
   widthCm: number;
@@ -57,6 +64,9 @@ export interface Product {
   slug: string;
   name: string;
   description: string;
+  /** Uma linha, mostrada embaixo do nome. */
+  summary: string;
+  specs: ProductSpec[];
   status: ProductStatus;
   availability: ProductAvailability;
   priceCents: number;
@@ -81,7 +91,16 @@ export interface ProductSummary {
   totalStock: number | null;
   activeVariantCount: number;
   thumbUrl: string | null;
+  /** Tamanho da foto original da capa. */
+  coverSize: PhotoSize | null;
   updatedAt: string;
+}
+
+export interface StoreImage {
+  url: string;
+  thumbUrl: string;
+  width: number;
+  height: number;
 }
 
 export interface Store {
@@ -96,6 +115,21 @@ export interface Store {
   /** DDD e número, só dígitos. */
   whatsapp: string;
   returnPolicy: string;
+  /** Razão social ou nome completo. */
+  legalName: string;
+  /** Frase de abertura. */
+  tagline: string;
+  /** Texto de apoio da abertura. */
+  intro: string;
+  /** História da loja. */
+  about: string;
+  coverAlt: string;
+  aboutPhotoAlt: string;
+  paymentInfo: string;
+  shippingInfo: string;
+  logo: StoreImage | null;
+  cover: StoreImage | null;
+  aboutPhoto: StoreImage | null;
   revision: number;
 }
 

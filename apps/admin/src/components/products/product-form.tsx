@@ -11,6 +11,7 @@ import {
   PhotosSection,
 } from "@/components/products/photos-section";
 import { SalesSection } from "@/components/products/sales-section";
+import { SpecsSection } from "@/components/products/specs-section";
 import { StatusSection } from "@/components/products/status-section";
 import { SaveBar } from "@/components/save-bar";
 import { useLeaveGuard } from "@/hooks/use-leave-guard";
@@ -137,6 +138,7 @@ export function ProductForm(props: ProductFormProps) {
       <form id={formId} noValidate onSubmit={save} className="mt-6">
         <fieldset disabled={isPending} className="contents">
           <DetailsSection form={form} />
+          <SpecsSection form={form} />
         </fieldset>
         {props.product ? (
           <PhotosSection
