@@ -114,8 +114,8 @@ A primeira vez demora, porque a loja é montada no servidor. Depois, confira:
 sudo docker compose --profile mongo ps
 ```
 
-`api`, `admin`, `storefront` e `mongo` precisam aparecer como `Up`. Se algum ficar reiniciando, veja
-[A API não inicia](#a-api-não-inicia).
+`api`, `admin`, `storefront` e `mongo` precisam aparecer como `Up`. Se a `api` ficar reiniciando, veja
+[A API não inicia](#a-api-não-inicia); se for o `mongo`, [O banco não inicia](#o-banco-não-inicia).
 
 ## Criar a primeira senha
 
@@ -132,6 +132,17 @@ Onde você registrou o domínio, abra a configuração de DNS e crie três regis
 com o IP do servidor: um para `minhaloja.com.br`, um para `www` e um para `admin`. A mudança pode
 levar algumas horas para valer.
 
+Só continue quando os três endereços já apontarem para o servidor. Confira com o seu domínio:
+
+```bash
+getent hosts minhaloja.com.br
+getent hosts www.minhaloja.com.br
+getent hosts admin.minhaloja.com.br
+```
+
+Cada comando precisa mostrar o IP do servidor. Se um não mostrar nada ou mostrar outro IP, espere e
+repita: antes disso, o certificado falha.
+
 Prepare o arquivo do nginx, que leva cada endereço à parte certa da loja. Troque
 `SEUDOMINIO.com.br` pelo seu:
 
@@ -143,6 +154,7 @@ sed 's/minhaloja\.com\.br/SEUDOMINIO.com.br/g' open-commerce/deploy/nginx/loja.c
 Na mesma pasta, rode os comandos de
 [nginx e certificado](../deploy/README.md#2-nginx-e-certificado), com o seu domínio no último deles.
 Ele cria o certificado e liga o HTTPS. Não copie o `loja.conf` de novo depois disso: apagaria o HTTPS.
+Se o último comando falhar, veja [O certificado falhou](#o-certificado-falhou).
 
 ## Conferir se está no ar
 
@@ -233,12 +245,13 @@ A loja pode ficar fora do ar por alguns instantes. O `.env` e os dados continuam
 
 ## Cópia de segurança
 
-Produtos, pedidos e configurações ficam no banco de dados. Este comando guarda tudo em um arquivo com
-a data no nome:
+Produtos, pedidos e configurações ficam no banco de dados. Faça uma cópia por dia enquanto estiver
+vendendo, e não só antes de atualizar. Este comando guarda tudo em um arquivo que só o seu usuário lê,
+com a data e a hora no nome:
 
 ```bash
 cd ~/open-commerce
-sudo docker compose --profile mongo exec -T mongo mongodump --archive --gzip --db open-commerce > ~/loja-$(date +%F).gz
+(umask 077; sudo docker compose --profile mongo exec -T mongo mongodump --archive --gzip --db open-commerce > ~/loja-$(date +%F-%H%M).gz)
 ls -lh ~/loja-*.gz
 ```
 
@@ -246,7 +259,7 @@ O arquivo não pode ter tamanho zero. Ele contém dados de clientes: guarde em l
 servidor**. No seu computador, copie assim:
 
 ```bash
-scp usuario@IP_DO_SERVIDOR:loja-2026-01-31.gz .
+scp usuario@IP_DO_SERVIDOR:loja-2026-01-31-0900.gz .
 ```
 
 Guarde também uma cópia do `.env`. As fotos ficam no R2 e não entram nesse arquivo.
@@ -256,12 +269,24 @@ Para restaurar, use o nome do seu arquivo. **Os dados atuais são trocados pelos
 ```bash
 cd ~/open-commerce
 sudo docker compose stop api
-sudo docker compose --profile mongo exec -T mongo mongorestore --archive --gzip --drop < ~/loja-2026-01-31.gz
+sudo docker compose --profile mongo exec -T mongo mongorestore --archive --gzip --drop < ~/loja-2026-01-31-0900.gz
 sudo docker compose --profile mongo up -d
 ```
 
-Faça um teste de restauração em outro servidor antes de precisar dela. Nunca rode
-`docker compose down -v`: o `-v` apaga o banco de dados.
+Depois de restaurar, os pedidos feitos após a cópia somem da loja, mas **os pagamentos deles continuam
+no Mercado Pago**. Compare os pagamentos desde a data da cópia com a lista de **Pedidos** e resolva um
+a um: entregue ou devolva pelo Mercado Pago. Confira também o estoque e a situação dos pedidos que
+mudaram nesse período.
+
+Nunca rode `docker compose down -v`: o `-v` apaga o banco de dados.
+
+### Testar a restauração
+
+Teste a cópia em outro servidor antes de precisar dela. No `.env` desse servidor, **antes de ligar a
+loja**, deixe em branco as variáveis do Mercado Pago (`MERCADO_PAGO_...`), do Melhor Envio
+(`MELHOR_ENVIO_TOKEN` e `MELHOR_ENVIO_EMAIL`), dos e-mails (`SMTP_HOST`, `SMTP_FROM`, `SMTP_USER` e
+`SMTP_PASSWORD`) e das fotos (`R2_...`). A cópia tem pedidos de verdade: com as chaves, o servidor de
+teste mexeria em pagamentos reais, mandaria e-mails a clientes reais e poderia apagar as fotos da loja.
 
 ## Problemas comuns
 
@@ -278,6 +303,31 @@ Quando falta algo no `.env`, a mensagem diz o nome, como `Falta: MERCADO_PAGO_WE
 serviço opcional precisa de todas as variáveis dele, ou de nenhuma. Corrija e
 [aplique a mudança](#aplicar-uma-mudança-no-env).
 
+### O banco não inicia
+
+Se for o `mongo` que fica reiniciando:
+
+```bash
+cd ~/open-commerce
+sudo docker compose --profile mongo logs --tail 50 mongo
+```
+
+O MongoDB 8 só funciona em processador com AVX, como diz a
+[documentação do MongoDB](https://www.mongodb.com/docs/manual/administration/production-notes/). Este
+comando precisa mostrar `avx`; se não mostrar nada em um servidor Intel ou AMD, troque de servidor ou de
+plano:
+
+```bash
+grep -m1 -ow avx /proc/cpuinfo
+```
+
+### O certificado falhou
+
+Quase sempre, um dos endereços ainda não aponta para o servidor ou a porta 80 está fechada. Confira com
+os comandos `getent` de [Domínio e HTTPS](#domínio-e-https). Depois, repita **só a linha do certbot** de
+[nginx e certificado](../deploy/README.md#2-nginx-e-certificado). As outras já foram feitas, e repetir a
+do link dá erro.
+
 ### A montagem para no meio
 
 Se aparecer `Killed`, o servidor ficou sem memória. Use um servidor com mais memória e repita o
@@ -293,6 +343,9 @@ cd ~/open-commerce
 sudo docker compose --profile mongo exec mongo mongosh open-commerce --quiet --eval 'db.users.deleteMany({})'
 sudo docker compose exec api node dist/seed.js
 ```
+
+Depois de 5 senhas erradas, a entrada fica bloqueada por 15 minutos, mesmo com a senha nova. Espere e
+tente de novo.
 
 ### O pagamento não foi confirmado
 

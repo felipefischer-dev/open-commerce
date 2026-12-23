@@ -6,6 +6,7 @@ import {
   StoreTheme,
 } from "@open-commerce/shared";
 import {
+  FREIGHT_SANDBOX,
   isReady,
   type Reading,
   type SetupItem,
@@ -151,6 +152,53 @@ test("a entrega precisa aparecer de verdade para quem compra", () => {
   });
   assert.equal(unplugged.state, "missing");
   assert.match(unplugged.text, /Melhor Envio/);
+});
+
+test("só com a transportadora, teste não vale e produção pede as medidas", () => {
+  const sandbox = read({ ...configured, freightSandbox: true });
+  const testing = itemOf("delivery", {
+    delivery: read(carrier),
+    integrations: sandbox,
+  });
+  assert.equal(testing.state, "missing");
+  assert.equal(testing.text, FREIGHT_SANDBOX);
+  assert.match(testing.link?.to ?? "", /instalacao\.md#melhor-envio$/);
+
+  const live = itemOf("delivery", { delivery: read(carrier) });
+  assert.equal(live.state, "done");
+  assert.match(live.text, /peso e medidas/);
+  assert.equal(live.link?.to, "/produtos");
+
+  // Com outra entrega que aparece, a transportadora não muda nada.
+  for (const delivery of [
+    { ...pickup, carrier: carrier.carrier },
+    { ...arranged, carrier: carrier.carrier },
+  ]) {
+    const item = itemOf("delivery", {
+      delivery: read(delivery),
+      integrations: sandbox,
+    });
+    assert.equal(item.state, "done");
+    assert.equal(item.link, null);
+  }
+  // A combinada pode ou não aparecer: só dá para saber com a loja.
+  const both = read({ ...arranged, carrier: carrier.carrier });
+  assert.equal(
+    itemOf("delivery", {
+      delivery: both,
+      store: failed,
+      integrations: sandbox,
+    }).state,
+    "failed",
+  );
+  assert.equal(
+    itemOf("delivery", {
+      delivery: both,
+      store: read({ ...store, whatsapp: "" }),
+      integrations: sandbox,
+    }).text,
+    FREIGHT_SANDBOX,
+  );
 });
 
 test("o que não se sabe da entrega só atrapalha quando faz diferença", () => {

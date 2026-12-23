@@ -68,7 +68,8 @@ normalmente e só o envio de fotos fica desligado.
 1. No painel da Cloudflare, abra o R2 e crie um bucket. Deixe-o privado: quem entrega as
    fotos é a API.
 2. Crie um token de API do R2 com a permissão **Object Read & Write**, só para esse bucket.
-3. Preencha as quatro variáveis no `.env` e reinicie a API:
+3. Preencha as quatro variáveis no `.env` e
+   [aplique a mudança](#aplicar-uma-mudança-no-env):
 
 ```bash
 R2_ACCOUNT_ID=         # ID da conta na Cloudflare
@@ -79,12 +80,21 @@ R2_SECRET_ACCESS_KEY=  # Secret Access Key do token
 
 Preencha as quatro ou nenhuma. Com só uma parte, a API não inicia e avisa o que falta.
 
+## Aplicar uma mudança no .env
+
+- **Instalação pelo guia:** use o comando de
+  [Aplicar uma mudança no .env](docs/instalacao.md#aplicar-uma-mudança-no-env).
+- **Deploy pelo GitHub:** use o `up -d` completo de [deploy/README.md](deploy/README.md#rollback), que
+  mantém as versões em produção.
+- **`pnpm dev`:** pare e rode de novo.
+
+O `docker compose restart` não serve: ele mantém os valores antigos.
+
 ## Pagamento, frete e e-mails
 
-Os três são opcionais e independentes. Preencha as variáveis no `.env` e reinicie a API. Com
-Docker, aplique com `docker compose up -d`: o `docker compose restart` mantém os valores antigos.
-Na VPS, use o comando completo de [deploy/README.md](deploy/README.md), que mantém as versões em
-produção. Com só uma parte de um grupo, a API não inicia e avisa o que falta.
+Os três são opcionais e independentes. Preencha as variáveis no `.env` e
+[aplique a mudança](#aplicar-uma-mudança-no-env). Com só uma parte de um grupo, a API não inicia e
+avisa o que falta.
 
 | Sem configurar | O que acontece                                                       |
 | -------------- | -------------------------------------------------------------------- |

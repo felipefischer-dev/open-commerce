@@ -55,9 +55,17 @@ export function guidance({
   }
   const guide = statusGuidance(status, delivery.method);
   // Devolvido depois de sair da loja: a situação do pedido não muda.
-  if (!payment?.refundedAt) return guide;
-  const refunded = `O dinheiro já voltou para quem comprou: ${formatCents(payment.amountCents)}.`;
-  return { ...guide, text: `${guide.text} ${refunded}` };
+  if (payment?.refundedAt) {
+    const refund = `A devolução de ${formatCents(payment.amountCents)} foi enviada pelo Mercado Pago.`;
+    return { ...guide, text: `${guide.text} ${refund}` };
+  }
+  if (payment?.chargedBack && canRefund(status)) {
+    return {
+      title: "Confira a contestação antes de continuar",
+      text: "Seguir com o pedido ou cancelar é decisão sua.",
+    };
+  }
+  return guide;
 }
 
 function statusGuidance(
@@ -115,15 +123,15 @@ function cancelText(
     case OrderCancelReason.PAYMENT_EXPIRED:
       return refunded === null
         ? "O pagamento não chegou no prazo, e o pedido foi cancelado sozinho. As unidades reservadas voltaram ao estoque."
-        : `O pagamento chegou depois do prazo, com o pedido já cancelado. Os ${refunded} foram devolvidos pelo Mercado Pago, e as unidades reservadas voltaram ao estoque.`;
+        : `O pagamento chegou depois do prazo, com o pedido já cancelado. A devolução de ${refunded} foi enviada pelo Mercado Pago, e as unidades reservadas voltaram ao estoque.`;
     case OrderCancelReason.REFUNDED:
-      return "O dinheiro foi devolvido fora do painel, e por isso o pedido foi cancelado. As unidades voltaram ao estoque.";
+      return "O dinheiro foi devolvido pelo Mercado Pago, e por isso o pedido foi cancelado. As unidades voltaram ao estoque.";
     case OrderCancelReason.STORE:
       if (payment === null) {
         return "A loja cancelou antes do pagamento. As unidades reservadas voltaram ao estoque.";
       }
       if (refunded !== null) {
-        return `A loja cancelou, e os ${refunded} foram devolvidos pelo Mercado Pago. As unidades voltaram ao estoque.`;
+        return `A loja cancelou, e a devolução de ${refunded} foi enviada pelo Mercado Pago. As unidades voltaram ao estoque.`;
       }
       return payment.chargedBack
         ? "A loja cancelou depois de quem comprou contestar a cobrança. O painel não devolveu nada, e as unidades voltaram ao estoque."
@@ -169,7 +177,10 @@ export function refundWarnings(
   ];
 }
 
-/** O aviso depois de cancelar conta o que aconteceu com o dinheiro. */
+/**
+ * O aviso depois de cancelar conta o que aconteceu com o dinheiro. "Enviada", e
+ * não "devolvido": o Mercado Pago pode aceitar a devolução e concluir depois.
+ */
 export function doneNotice({
   status,
   payment,
@@ -178,7 +189,7 @@ export function doneNotice({
     return `Situação alterada para: ${ORDER_STATUS_LABELS[status]}.`;
   }
   if (payment?.refundedAt) {
-    return `Pedido cancelado e ${formatCents(payment.amountCents)} devolvidos.`;
+    return `Pedido cancelado e devolução de ${formatCents(payment.amountCents)} enviada pelo Mercado Pago.`;
   }
   return payment?.chargedBack
     ? "Pedido cancelado. Nada foi devolvido pelo painel, porque quem comprou já tinha contestado a cobrança."
@@ -188,16 +199,44 @@ export function doneNotice({
 export const CHANGED_ELSEWHERE =
   "Este pedido mudou em outro lugar. A tela já mostra a situação atual.";
 
+interface AskedChange {
+  from: OrderStatus;
+  to: OrderStatus;
+}
+
+interface Failure {
+  /** 0 quando não houve resposta. */
+  status: number;
+  message: string;
+}
+
+/**
+ * A mensagem da API. Ao cancelar um pedido pago, a mesma falha pode ser uma
+ * recusa ou uma resposta perdida com a devolução já feita.
+ */
+export function failureText(
+  { from, to }: AskedChange,
+  { status, message }: Failure,
+): string {
+  const refunding = to === OrderStatus.CANCELED && canRefund(from);
+  const unsure = status === 0 || status >= 500;
+  return refunding && unsure
+    ? `${message} A devolução pode ter sido feita. Confira no Mercado Pago antes de enviar o pedido.`
+    : message;
+}
+
 /**
  * O que dizer quando a API recusou ou a resposta se perdeu, já com o pedido
  * lido de novo. A mudança pedida pode ter acontecido mesmo com a falha.
  */
 export function failureResult(
-  asked: { from: OrderStatus; to: OrderStatus },
-  failure: { status: number; message: string },
+  asked: AskedChange,
+  failure: Failure,
   current: Pick<Order, "status" | "payment">,
 ): { notice: string } | { error: string } {
-  if (current.status === asked.from) return { error: failure.message };
+  if (current.status === asked.from) {
+    return { error: failureText(asked, failure) };
+  }
   if (failure.status !== 409 && current.status === asked.to) {
     return { notice: doneNotice(current) };
   }
@@ -207,7 +246,7 @@ export function failureResult(
     if (current.payment?.refundedAt) {
       return {
         error:
-          "O dinheiro foi devolvido, mas o pedido já tinha saído da loja e não foi cancelado.",
+          "A devolução foi enviada pelo Mercado Pago, mas o pedido já tinha saído da loja e não foi cancelado.",
       };
     }
     if (current.payment?.chargedBack) {

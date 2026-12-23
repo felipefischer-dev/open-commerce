@@ -147,7 +147,8 @@ export function SetupChecklist() {
           <Item
             key={item.id}
             item={item}
-            compact={ready && item.state === "done"}
+            // Um item pronto com link ainda tem algo a dizer.
+            compact={ready && item.state === "done" && item.link === null}
           />
         ))}
       </ul>

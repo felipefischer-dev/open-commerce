@@ -989,7 +989,7 @@ describe("pagamento pelo Mercado Pago", { concurrency: false }, () => {
       assert.equal(response.statusCode, 502);
       assert.equal(
         response.json().message,
-        "O Mercado Pago recusou o pedido de pagamento.",
+        "O Mercado Pago recusou a operação.",
       );
       const order = await row(id);
       assert.equal(order.status, PAID);

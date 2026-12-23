@@ -118,20 +118,39 @@ function checkDelivery(readings: SetupReadings): Finding | null {
   const settings = known(readings.delivery);
   if (!settings) return null;
   const store = known(readings.store);
-  const freight = known(readings.integrations)?.freight;
+  const config = known(readings.integrations);
   // Sem saber algo, só há resposta se ela for a mesma nos dois casos.
   const missingWhatsapp = store ? store.whatsapp === "" : undefined;
-  if (!hasNoDelivery(settings, missingWhatsapp ?? true, freight ?? false)) {
+  const others = { ...settings, carrier: { enabled: false } };
+  if (!hasNoDelivery(others, missingWhatsapp ?? true, false)) {
     return {
       done: true,
       text: "Há uma forma de entrega que aparece para quem compra.",
       link: null,
     };
   }
-  if (!hasNoDelivery(settings, missingWhatsapp ?? false, freight)) return null;
 
-  const link = { label: "Configurar entregas", to: "/entregas" };
-  if (settings.courierArranged.enabled) {
+  const { carrier, courierArranged } = settings;
+  if (carrier.enabled && !config) return null;
+  if (carrier.enabled && config?.freight && !config.freightSandbox) {
+    return {
+      done: true,
+      text: "A transportadora só aparece para produtos com peso e medidas da embalagem.",
+      link: { label: "Conferir os produtos", to: "/produtos" },
+    };
+  }
+  if (!hasNoDelivery(others, missingWhatsapp ?? false, false)) return null;
+  if (carrier.enabled && config?.freightSandbox) {
+    return {
+      done: false,
+      text: FREIGHT_SANDBOX,
+      link: {
+        label: "Abrir o guia de instalação",
+        to: `${GUIDE}#melhor-envio`,
+      },
+    };
+  }
+  if (courierArranged.enabled) {
     return {
       done: false,
       text: "A entrega combinada só aparece quando a loja tem WhatsApp.",
@@ -140,10 +159,10 @@ function checkDelivery(readings: SetupReadings): Finding | null {
   }
   return {
     done: false,
-    text: settings.carrier.enabled
+    text: carrier.enabled
       ? `${FREIGHT_OFF} Enquanto isso, ligue outra entrega.`
       : "Ligue a retirada, o motoboy, a entrega combinada ou a transportadora.",
-    link,
+    link: { label: "Configurar entregas", to: "/entregas" },
   };
 }
 

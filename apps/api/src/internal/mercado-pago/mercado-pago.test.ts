@@ -26,7 +26,7 @@ const BODY_PREFIX = BODY_SECRET.slice(0, 6);
 const UNAVAILABLE = "O Mercado Pago não respondeu. Tente de novo em instantes.";
 const KEYS_REFUSED =
   "O Mercado Pago recusou as chaves da loja. Confira o Access Token.";
-const REQUEST_REFUSED = "O Mercado Pago recusou o pedido de pagamento.";
+const REQUEST_REFUSED = "O Mercado Pago recusou a operação.";
 
 const input: CheckoutPageInput = {
   reference: "pedido_1-abc",

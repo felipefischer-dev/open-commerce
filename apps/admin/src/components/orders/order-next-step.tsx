@@ -19,6 +19,7 @@ import {
   chargebackText,
   doneNotice,
   failureResult,
+  failureText,
   guidance,
   hasTrackingField,
   needsArranging,
@@ -143,7 +144,7 @@ export function OrderNextStep({
         setError(result.error);
       }
     } catch {
-      setError(failure.message);
+      setError(failureText({ from: status, to }, failure));
     }
   }
 

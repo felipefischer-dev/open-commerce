@@ -70,7 +70,7 @@ function cancelText({ cancelReason, payment }: EmailOrder): string[] {
   return payment?.refundedAt
     ? [
         reason,
-        `Devolvemos ${formatCents(payment.amountCents)} pelo Mercado Pago, no mesmo meio que você usou para pagar.`,
+        `A devolução de ${formatCents(payment.amountCents)} foi enviada pelo Mercado Pago, para o mesmo meio que você usou para pagar. O prazo para chegar depende desse meio.`,
       ]
     : [reason];
 }

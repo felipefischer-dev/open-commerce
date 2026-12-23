@@ -7,11 +7,13 @@ import {
   Route,
   redirect,
   ScrollRestoration,
+  useLocation,
 } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
 import { ApiError, messageFrom } from "@/lib/api";
+import { returnPath, returnState } from "@/lib/return-path";
 import { getToken } from "@/lib/session";
 import { AccountPage } from "@/pages/account-page";
 import { DeliveriesPage } from "@/pages/deliveries-page";
@@ -25,11 +27,14 @@ import { StorePage } from "@/pages/store-page";
 import { endSession, useMe } from "@/queries/auth.queries";
 
 function GuestOnly() {
-  if (getToken()) return <Navigate to="/" replace />;
+  const { state } = useLocation();
+  // O token entra antes de a tela de entrada navegar: as duas vão ao mesmo lugar.
+  if (getToken()) return <Navigate to={returnPath(state)} replace />;
   return <Outlet />;
 }
 
 function RequireAuth() {
+  const location = useLocation();
   const hasToken = getToken() !== null;
   const { data: user, error, refetch } = useMe({ enabled: hasToken });
   // Com o usuário já carregado, quem cuida da sessão vencida é o diálogo do
@@ -41,7 +46,9 @@ function RequireAuth() {
   }, [refused]);
 
   if (user) return <AppShell user={user} />;
-  if (!hasToken || refused) return <Navigate to="/login" replace />;
+  if (!hasToken || refused) {
+    return <Navigate to="/login" replace state={returnState(location)} />;
+  }
   return (
     <main className="grid min-h-dvh place-items-center p-6 text-center">
       {error ? (

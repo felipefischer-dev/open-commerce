@@ -192,7 +192,7 @@ describe("e-mails do pedido", { concurrency: false }, () => {
       assert.match(canceled?.subject ?? "", /cancelado$/);
       assert.match(canceled?.text ?? "", reason);
       assert.equal(
-        /Devolvemos R\$\s59,90/.test(canceled?.text ?? ""),
+        /devolução de R\$\s59,90/.test(canceled?.text ?? ""),
         refunded,
       );
     }

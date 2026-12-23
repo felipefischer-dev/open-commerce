@@ -117,9 +117,16 @@ export function OrderDetails({ order }: { order: Order }) {
           <p className="tabular-nums">{formatCents(payment.amountCents)}</p>
           <p>Pago em {formatDateTime(payment.paidAt)}</p>
           {payment.refundedAt ? (
-            <p className="font-medium">
-              Devolvido em {formatDateTime(payment.refundedAt)}
-            </p>
+            <>
+              <p className="font-medium">
+                Devolução de {formatCents(payment.amountCents)} enviada pelo
+                Mercado Pago em {formatDateTime(payment.refundedAt)}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                O prazo para chegar depende do meio usado. Acompanhe no Mercado
+                Pago.
+              </p>
+            </>
           ) : null}
           <p className="text-sm text-muted-foreground">
             Número no Mercado Pago: {payment.id}
