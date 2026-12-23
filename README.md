@@ -76,10 +76,17 @@ O que você preenche e onde aparece:
 O que ficar em branco não aparece. O direito de desistir em até 7 dias depois de receber
 aparece sempre, na página inicial, em cada produto e em `/trocas`.
 
+## Depoimentos de clientes
+
+No painel, em **Depoimentos**, você cadastra o que os clientes escreveram sobre a loja. Use só
+depoimentos reais e com a autorização do cliente: o cadastro pede essa confirmação e guarda a
+data. A seção começa desligada. Depois de ligada, a página inicial sorteia até seis
+depoimentos visíveis a cada visita.
+
 ## Fotos no Cloudflare R2
 
-As fotos dos produtos e da loja ficam em um bucket do Cloudflare R2. Sem ele, a loja funciona
-normalmente e só o envio de fotos fica desligado.
+As fotos dos produtos, da loja e dos depoimentos ficam em um bucket do Cloudflare R2. Sem ele, a
+loja funciona normalmente e só o envio de fotos fica desligado.
 
 1. No painel da Cloudflare, abra o R2 e crie um bucket. Deixe-o privado: quem entrega as
    fotos é a API.

@@ -2,12 +2,14 @@ import {
   ProductAvailability,
   STORE_THEME_COLORS,
   StoreTheme,
+  TestimonialSource,
 } from "@open-commerce/shared";
 import type {
   CatalogImage,
   CatalogItem,
   CatalogProduct,
   Store,
+  Testimonial,
 } from "@/lib/types";
 
 export function image(width: number, height: number, alt = ""): CatalogImage {
@@ -102,4 +104,25 @@ export function bareProduct(): CatalogProduct {
     images: [],
     related: [],
   };
+}
+
+export function testimonial(
+  id: string,
+  fields: Partial<Testimonial> = {},
+): Testimonial {
+  return {
+    id,
+    name: `Cliente ${id}`,
+    text: `Texto do depoimento ${id}.`,
+    rating: null,
+    source: TestimonialSource.OTHER,
+    photo: null,
+    ...fields,
+  };
+}
+
+export function testimonials(count: number): Testimonial[] {
+  return Array.from({ length: count }, (_, index) =>
+    testimonial(String(index + 1)),
+  );
 }
