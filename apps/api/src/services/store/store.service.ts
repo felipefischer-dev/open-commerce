@@ -1,7 +1,24 @@
 import type { StoreColors, StoreTheme } from "@open-commerce/shared";
-import { STORE_KEY, type Store, StoreModel } from "../../models/store.model.js";
-import { httpError, isDuplicateKey } from "../../utils/errors.js";
+import {
+  STORE_KEY,
+  type Store,
+  type StoreImage,
+  StoreModel,
+} from "../../models/store.model.js";
+import {
+  httpError,
+  isDuplicateKey,
+  retryOnDuplicateKey,
+} from "../../utils/errors.js";
+import { mediaUrls } from "../../utils/media.js";
 import type { SaveStoreInput } from "./store.schema.js";
+
+export interface StoreImageDto {
+  url: string;
+  thumbUrl: string;
+  width: number;
+  height: number;
+}
 
 /** Tudo aqui aparece na loja: a leitura é pública. */
 export interface StoreDto {
@@ -14,10 +31,51 @@ export interface StoreDto {
   email: string;
   whatsapp: string;
   returnPolicy: string;
+  /** Razão social ou nome completo. */
+  legalName: string;
+  /** Frase de abertura. */
+  tagline: string;
+  /** Texto de apoio da abertura. */
+  intro: string;
+  /** História da loja. */
+  about: string;
+  coverAlt: string;
+  aboutPhotoAlt: string;
+  paymentInfo: string;
+  shippingInfo: string;
+  logo: StoreImageDto | null;
+  cover: StoreImageDto | null;
+  aboutPhoto: StoreImageDto | null;
   revision: number;
 }
 
-type StoreFields = Pick<Store, keyof StoreDto>;
+type LateField =
+  | "legalName"
+  | "tagline"
+  | "intro"
+  | "about"
+  | "coverAlt"
+  | "aboutPhotoAlt"
+  | "paymentInfo"
+  | "shippingInfo"
+  | "logo"
+  | "cover"
+  | "aboutPhoto";
+
+/** Lojas salvas antes destes campos não os têm, e o `.lean()` não os completa. */
+type StoreFields = Pick<Store, Exclude<keyof StoreDto, LateField>> &
+  Partial<Pick<Store, LateField>>;
+
+function toImage(image: StoreImage | null | undefined): StoreImageDto | null {
+  if (!image) return null;
+  const urls = mediaUrls(image.fileId);
+  return {
+    url: urls.large,
+    thumbUrl: urls.thumb,
+    width: image.width,
+    height: image.height,
+  };
+}
 
 function toStore(row: StoreFields): StoreDto {
   return {
@@ -32,6 +90,17 @@ function toStore(row: StoreFields): StoreDto {
     email: row.email,
     whatsapp: row.whatsapp,
     returnPolicy: row.returnPolicy,
+    legalName: row.legalName ?? "",
+    tagline: row.tagline ?? "",
+    intro: row.intro ?? "",
+    about: row.about ?? "",
+    coverAlt: row.coverAlt ?? "",
+    aboutPhotoAlt: row.aboutPhotoAlt ?? "",
+    paymentInfo: row.paymentInfo ?? "",
+    shippingInfo: row.shippingInfo ?? "",
+    logo: toImage(row.logo),
+    cover: toImage(row.cover),
+    aboutPhoto: toImage(row.aboutPhoto),
     revision: row.revision,
   };
 }
@@ -56,17 +125,22 @@ export async function save({
   // Sem o índice único, duas primeiras gravações criariam duas lojas.
   await StoreModel.init();
   try {
-    const row = await StoreModel.findOneAndUpdate(
-      { key: STORE_KEY, revision },
-      { $set: input, $inc: { revision: 1 } },
-      // Só a primeira gravação cria. Com a loja já criada, a revisão errada
-      // esbarra na chave única.
-      {
-        upsert: revision === 0,
-        returnDocument: "after",
-        setDefaultsOnInsert: false,
-      },
-    ).lean();
+    // A repetição cobre a primeira foto, que cria a loja sem mudar a revisão.
+    const row = await retryOnDuplicateKey("key", () =>
+      StoreModel.findOneAndUpdate(
+        { key: STORE_KEY, revision },
+        { $set: input, $inc: { revision: 1 } },
+        // Só a primeira gravação cria. Com a loja já criada, a revisão errada
+        // esbarra na chave única.
+        {
+          upsert: revision === 0,
+          returnDocument: "after",
+          setDefaultsOnInsert: false,
+        },
+      )
+        .lean()
+        .exec(),
+    );
     if (row) return toStore(row);
   } catch (error) {
     if (!isDuplicateKey(error, "key")) throw error;

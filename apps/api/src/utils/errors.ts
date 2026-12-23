@@ -12,6 +12,22 @@ export function httpError(statusCode: number, message: string): HttpError {
   return new HttpError(statusCode, message);
 }
 
+/**
+ * Repete uma vez a gravação que perdeu a corrida para criar o documento:
+ * na segunda tentativa ele já existe.
+ */
+export async function retryOnDuplicateKey<T>(
+  field: string,
+  write: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    if (!isDuplicateKey(error, field)) throw error;
+    return write();
+  }
+}
+
 /** Gravação recusada pelo índice único desse campo. */
 export function isDuplicateKey(error: unknown, field: string): boolean {
   if (typeof error !== "object" || error === null) return false;

@@ -1,5 +1,6 @@
 import "reflect-metadata";
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, beforeEach, describe, test } from "node:test";
 import {
   ProductAvailability,
@@ -10,6 +11,7 @@ import {
 } from "@open-commerce/shared";
 import type { FastifyInstance } from "fastify";
 import { MongoMemoryServer } from "mongodb-memory-server-core";
+import { Types } from "mongoose";
 import {
   type ApiClient,
   apiClient,
@@ -32,6 +34,23 @@ const INPUT = {
   returnPolicy: "Devolva em até 7 dias.",
   revision: 0,
 };
+
+const TEXTS = {
+  legalName: "Lia Souza Cerâmica LTDA",
+  tagline: "Cerâmica feita à mão em Curitiba",
+  intro: "Peças queimadas em forno a lenha.",
+  about: "A Lia começou em 2015.\n\nHoje são três pessoas.",
+  coverAlt: "Mesa com canecas",
+  aboutPhotoAlt: "Lia no torno",
+  paymentInfo: "Pix ou cartão, combinado pelo WhatsApp.",
+  shippingInfo: "Correios para todo o Brasil.",
+};
+
+const BLANK_TEXTS = Object.fromEntries(
+  Object.keys(TEXTS).map((field) => [field, ""]),
+);
+
+const NO_PHOTOS = { logo: null, cover: null, aboutPhoto: null };
 
 describe("rotas públicas da loja", { concurrency: false }, () => {
   let mongo: MongoMemoryServer;
@@ -106,6 +125,8 @@ describe("rotas públicas da loja", { concurrency: false }, () => {
       colors: { primary: "#2f5d46", background: "#eef1ec" },
       document: "11222333000181",
       whatsapp: "41987654321",
+      ...BLANK_TEXTS,
+      ...NO_PHOTOS,
       revision: 1,
     };
     assert.deepEqual(response.json(), expected);
@@ -151,6 +172,74 @@ describe("rotas públicas da loja", { concurrency: false }, () => {
     assert.equal((await save(blank)).statusCode, 200);
   });
 
+  test("salva os textos da loja e os mantém quando não vêm", async () => {
+    const padded = Object.fromEntries(
+      Object.entries(TEXTS).map(([field, value]) => [field, `  ${value} `]),
+    );
+    const saved = await save(padded);
+    assert.equal(saved.statusCode, 200, saved.body);
+    assert.partialDeepStrictEqual(saved.json(), TEXTS);
+
+    const without = await save({ name: "Outra", revision: 1 });
+    assert.equal(without.statusCode, 200, without.body);
+    assert.equal(without.json().name, "Outra");
+    assert.partialDeepStrictEqual(without.json(), TEXTS);
+
+    const cleared = await save({ tagline: "", revision: 2 });
+    assert.partialDeepStrictEqual(cleared.json(), { ...TEXTS, tagline: "" });
+    assert.deepEqual((await visit("/store")).json(), cleared.json());
+  });
+
+  test("texto de uma linha perde quebras e espaços repetidos", async () => {
+    const saved = await save({
+      tagline: "Feito  à\nmão",
+      paymentInfo: "Pix\r\n\r\nou  cartão",
+      about: "Primeiro.\n\nSegundo.",
+    });
+    assert.partialDeepStrictEqual(saved.json(), {
+      tagline: "Feito à mão",
+      paymentInfo: "Pix ou cartão",
+      about: "Primeiro.\n\nSegundo.",
+    });
+  });
+
+  test("limita o tamanho dos textos dizendo qual passou", async () => {
+    const limits: [string, number, string][] = [
+      ["legalName", 120, "a razão social"],
+      ["tagline", 80, "a frase de abertura"],
+      ["intro", 240, "o texto de apoio"],
+      ["about", 3000, "a história da loja"],
+      ["coverAlt", 160, "a descrição da foto de capa"],
+      ["aboutPhotoAlt", 160, "a descrição da foto da história"],
+      ["paymentInfo", 160, "o pagamento"],
+      ["shippingInfo", 160, "o frete"],
+    ];
+    for (const [field, max, label] of limits) {
+      const response = await save({ [field]: "a".repeat(max + 1) });
+      assert.equal(response.statusCode, 400, field);
+      assert.equal(
+        response.json().message,
+        `Use até ${max} caracteres em: ${label}`,
+      );
+    }
+    const atLimit = Object.fromEntries(
+      limits.map(([field, max]) => [field, "a".repeat(max)]),
+    );
+    assert.equal((await save(atLimit)).statusCode, 200);
+  });
+
+  test("a loja salva antes dos campos novos abre com os padrões", async () => {
+    const { StoreModel } = await import("../../models/store.model.js");
+    const old = { ...INPUT, revision: 4 };
+    await StoreModel.collection.insertOne({ key: "store", ...old });
+    const expected = { ...old, ...BLANK_TEXTS, ...NO_PHOTOS };
+    assert.deepEqual((await visit("/store")).json(), expected);
+
+    const saved = await save({ revision: 4 });
+    assert.equal(saved.statusCode, 200, saved.body);
+    assert.partialDeepStrictEqual(saved.json(), BLANK_TEXTS);
+  });
+
   test("a segunda edição da mesma versão recebe 409", async () => {
     assert.equal((await save()).statusCode, 200);
     assert.equal((await save({ name: "Outra" })).statusCode, 409);
@@ -192,6 +281,104 @@ describe("rotas públicas da loja", { concurrency: false }, () => {
     for (const page of ["0", "abc", "1.5"]) {
       const response = await visit(`/catalog/products?page=${page}`);
       assert.equal(response.statusCode, 400, page);
+    }
+  });
+
+  /** Fotos direto no banco: o catálogo só lê os metadados. */
+  async function addPhoto(slug: string): Promise<void> {
+    const { ProductModel } = await import("../../models/product.model.js");
+    const image = { fileId: randomUUID(), width: 40, height: 20, alt: slug };
+    await ProductModel.updateOne(
+      { slug },
+      { $push: { images: { _id: new Types.ObjectId(), ...image } } },
+    );
+  }
+
+  test("filtra os produtos com foto e conta o total do filtro", async () => {
+    for (let i = 1; i <= 26; i += 1) {
+      const slug = await create({ name: `Item ${i}` });
+      if (i <= 25) await addPhoto(slug);
+    }
+    await addPhoto(
+      await create({ name: "Rascunho", status: ProductStatus.DRAFT }),
+    );
+
+    for (const query of ["", "?withPhoto=false"]) {
+      const all: CatalogPageDto = (
+        await visit(`/catalog/products${query}`)
+      ).json();
+      assert.deepEqual([all.total, all.pageCount], [26, 2]);
+      assert.equal(all.items[0]?.slug, "item-26");
+    }
+
+    const url = "/catalog/products?withPhoto=true";
+    const first: CatalogPageDto = (await visit(url)).json();
+    assert.deepEqual([first.total, first.pageCount], [25, 2]);
+    assert.equal(first.items.length, 24);
+    assert.equal(first.items[0]?.slug, "item-25");
+    const second: CatalogPageDto = (await visit(`${url}&page=2`)).json();
+    assert.equal(second.total, 25);
+    assert.deepEqual(
+      second.items.map((item) => item.slug),
+      ["item-1"],
+    );
+  });
+
+  test("recusa filtro de foto que não seja true ou false", async () => {
+    for (const query of [
+      "withPhoto=1",
+      "withPhoto=",
+      "withPhoto=TRUE",
+      "withPhoto=yes",
+      "withPhoto=true&withPhoto=true",
+    ]) {
+      const response = await visit(`/catalog/products?${query}`);
+      assert.equal(response.statusCode, 400, query);
+    }
+  });
+
+  test("mostra quatro linhas da ficha na lista e todas no produto", async () => {
+    const specs = [1, 2, 3, 4, 5, 6].map((n) => ({
+      name: `Medida ${n}`,
+      value: `${n} cm`,
+    }));
+    const slug = await create({
+      summary: "Caneca de 300 ml",
+      specs,
+      productionDays: 5,
+    });
+    const { items }: CatalogPageDto = (await visit("/catalog/products")).json();
+    assert.deepEqual(items[0]?.specs, specs.slice(0, 4));
+    assert.equal(items[0]?.summary, "Caneca de 300 ml");
+    assert.equal(items[0]?.productionDays, 5);
+    const product: CatalogProductDto = (
+      await visit(`/catalog/products/${slug}`)
+    ).json();
+    assert.deepEqual(product.specs, specs);
+    assert.equal(product.summary, "Caneca de 300 ml");
+  });
+
+  test("sugere até quatro outros publicados com foto, do mais novo ao mais antigo", async () => {
+    for (const name of ["A", "B", "C", "D", "E", "F"]) {
+      await addPhoto(await create({ name }));
+    }
+    await create({ name: "Sem foto" });
+    await addPhoto(
+      await create({ name: "Rascunho", status: ProductStatus.DRAFT }),
+    );
+
+    async function related(slug: string): Promise<string[]> {
+      const response = await visit(`/catalog/products/${slug}`);
+      assert.doesNotMatch(response.body, /"stock"|"revision"|"package"/);
+      const product: CatalogProductDto = response.json();
+      return product.related.map((item) => item.slug);
+    }
+    assert.deepEqual(await related("e"), ["f", "d", "c", "b"]);
+    assert.deepEqual(await related("a"), ["f", "e", "d", "c"]);
+    assert.deepEqual(await related("sem-foto"), ["f", "e", "d", "c"]);
+    for (const slug of ["rascunho", "nao-existe"]) {
+      const response = await visit(`/catalog/products/${slug}`);
+      assert.equal(response.statusCode, 404, slug);
     }
   });
 

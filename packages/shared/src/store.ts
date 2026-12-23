@@ -2,6 +2,22 @@ export const STORE_NAME_MAX_LENGTH = 60;
 export const STORE_ADDRESS_MAX_LENGTH = 200;
 export const STORE_EMAIL_MAX_LENGTH = 120;
 export const STORE_RETURN_POLICY_MAX_LENGTH = 5000;
+export const STORE_LEGAL_NAME_MAX_LENGTH = 120;
+export const STORE_TAGLINE_MAX_LENGTH = 80;
+export const STORE_INTRO_MAX_LENGTH = 240;
+export const STORE_ABOUT_MAX_LENGTH = 3000;
+export const STORE_PAYMENT_INFO_MAX_LENGTH = 160;
+export const STORE_SHIPPING_INFO_MAX_LENGTH = 160;
+export const STORE_PHOTO_ALT_MAX_LENGTH = 160;
+/** Abaixo disso a foto fica borrada na abertura da loja. */
+export const STORE_COVER_MIN_WIDTH = 1000;
+
+/** Fotos da própria loja, fora dos produtos. */
+export enum StoreImageSlot {
+  LOGO = "logo",
+  COVER = "cover",
+  ABOUT = "about",
+}
 
 /** Só letras e números, em maiúsculas. */
 export function normalizeDocument(text: string): string {
