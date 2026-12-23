@@ -3,10 +3,12 @@ import { test } from "node:test";
 import { ProductAvailability, ProductStatus } from "@open-commerce/shared";
 import {
   addOption,
+  addSpec,
   addValue,
   emptyForm,
   type ProductFormState,
   patchOption,
+  patchSpec,
   patchVariant,
   renameValue,
   setAvailability,
@@ -36,16 +38,19 @@ test("nome e preço bastam para salvar", () => {
 });
 
 test("os erros vêm na ordem da tela", () => {
-  const state = addOption(emptyForm(), "", "x");
+  const state = addSpec(addOption(emptyForm(), "", "x"), "Peso", "s");
   assert.deepEqual(
     fields({
       ...state,
+      summary: "a".repeat(81),
       productionDays: "91",
       package: { ...state.package, widthCm: "10" },
     }),
     [
       FIELD.name,
+      FIELD.summary,
       FIELD.price,
+      FIELD.specValue("s"),
       FIELD.optionName("x"),
       FIELD.optionDraft("x"),
       FIELD.productionDays,
@@ -185,4 +190,42 @@ test("embalagem inteira ou nenhuma, com medidas quebradas", () => {
     fields({ ...VALID, package: { ...full, weightGrams: "30001" } }),
     [FIELD.package("weightGrams")],
   );
+});
+
+function withSpecs(rows: [name: string, value: string][]): ProductFormState {
+  return rows.reduce(
+    (state, [name, value], index) =>
+      patchSpec(addSpec(state, name, `s${index}`), `s${index}`, { value }),
+    VALID,
+  );
+}
+
+test("na ficha, o erro fica no lado que falta, e a linha em branco passa", () => {
+  const state = withSpecs([
+    ["Peso", " "],
+    ["", "980 g"],
+    ["", " "],
+    ["Material", "Couro"],
+  ]);
+  assert.deepEqual(fields(state), [
+    FIELD.specValue("s0"),
+    FIELD.specName("s1"),
+  ]);
+});
+
+test("nomes repetidos na ficha ignoram acentos e maiúsculas", () => {
+  const state = withSpecs([
+    ["Composição", "Lã"],
+    [" COMPOSICAO ", "Algodão"],
+  ]);
+  assert.deepEqual(fields(state), [FIELD.specName("s1")]);
+});
+
+test("tamanho máximo do resumo e da ficha", () => {
+  const full = withSpecs([["a".repeat(40), "b".repeat(200)]]);
+  assert.deepEqual(fields({ ...full, summary: "a".repeat(80) }), []);
+  assert.deepEqual(fields(withSpecs([["a".repeat(41), "b".repeat(201)]])), [
+    FIELD.specName("s0"),
+    FIELD.specValue("s0"),
+  ]);
 });

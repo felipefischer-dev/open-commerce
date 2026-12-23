@@ -1,16 +1,22 @@
-import { STORE_NAME_MAX_LENGTH } from "@open-commerce/shared";
+import { STORE_NAME_MAX_LENGTH, StoreImageSlot } from "@open-commerce/shared";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { type Confirmation, ConfirmDialog } from "@/components/confirm-dialog";
 import { FormField } from "@/components/form-field";
 import { FormSection } from "@/components/form-section";
 import { SaveBar } from "@/components/save-bar";
 import { AppearanceSection } from "@/components/store/appearance-section";
+import { MissingHomeNote } from "@/components/store/missing-home-note";
+import { OpeningSection } from "@/components/store/opening-section";
+import { PurchaseSection } from "@/components/store/purchase-section";
 import { SellerSection } from "@/components/store/seller-section";
+import { StorePhotoField } from "@/components/store/store-photo-field";
+import { StorySection } from "@/components/store/story-section";
 import { useLeaveGuard } from "@/hooks/use-leave-guard";
 import { useSaveFocus } from "@/hooks/use-save-focus";
 import { useStoreForm } from "@/hooks/use-store-form";
+import { useStorePhoto } from "@/hooks/use-store-photo";
 import { ApiError, messageFrom } from "@/lib/api";
-import { toPayload } from "@/lib/store-form";
+import { missingHome, toPayload } from "@/lib/store-form";
 import type { Store } from "@/lib/types";
 import { useSaveStore } from "@/queries/store.queries";
 
@@ -24,10 +30,13 @@ export function StoreForm({
 }) {
   const formId = useId();
   const form = useStoreForm(store);
+  const logo = useStorePhoto(StoreImageSlot.LOGO);
+  const cover = useStorePhoto(StoreImageSlot.COVER);
+  const aboutPhoto = useStorePhoto(StoreImageSlot.ABOUT);
   const guard = useLeaveGuard({
     edits: form.dirty,
     descriptions: false,
-    uploading: false,
+    uploading: logo.uploading || cover.uploading || aboutPhoto.uploading,
   });
   const save = useSaveStore();
   const { saveButton, rememberFocus } = useSaveFocus(save.isPending);
@@ -82,9 +91,13 @@ export function StoreForm({
 
   return (
     <>
+      <MissingHomeNote missing={missingHome(form.state, store)} />
       <form id={formId} noValidate onSubmit={submit} className="mt-6">
         <fieldset disabled={save.isPending} className="contents">
-          <FormSection title="Nome">
+          <FormSection
+            title="Nome"
+            description="O logo é salvo na hora, sem o botão Salvar."
+          >
             <FormField
               label="Nome da loja"
               hint="Aparece no topo da loja e no resultado do Google."
@@ -94,8 +107,22 @@ export function StoreForm({
               onChange={(event) => form.change({ name: event.target.value })}
               {...form.field("name")}
             />
+            <StorePhotoField
+              label="Logo"
+              name="o logo"
+              hint="Aparece no topo no lugar do nome. PNG com fundo transparente fica melhor."
+              image={store.logo}
+              photo={logo}
+            />
           </FormSection>
           <AppearanceSection form={form} />
+          <OpeningSection form={form} image={store.cover} photo={cover} />
+          <StorySection
+            form={form}
+            image={store.aboutPhoto}
+            photo={aboutPhoto}
+          />
+          <PurchaseSection form={form} />
           <SellerSection form={form} />
         </fieldset>
       </form>

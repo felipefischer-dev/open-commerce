@@ -190,6 +190,19 @@ describe("rotas públicas da loja", { concurrency: false }, () => {
     assert.deepEqual((await visit("/store")).json(), cleared.json());
   });
 
+  test("texto de uma linha perde quebras e espaços repetidos", async () => {
+    const saved = await save({
+      tagline: "Feito  à\nmão",
+      paymentInfo: "Pix\r\n\r\nou  cartão",
+      about: "Primeiro.\n\nSegundo.",
+    });
+    assert.partialDeepStrictEqual(saved.json(), {
+      tagline: "Feito à mão",
+      paymentInfo: "Pix ou cartão",
+      about: "Primeiro.\n\nSegundo.",
+    });
+  });
+
   test("limita o tamanho dos textos dizendo qual passou", async () => {
     const limits: [string, number, string][] = [
       ["legalName", 120, "a razão social"],

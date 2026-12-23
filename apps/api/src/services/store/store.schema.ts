@@ -20,6 +20,7 @@ import {
   StoreTheme,
 } from "@open-commerce/shared";
 import { z } from "zod";
+import { toOneLine } from "../../utils/text.js";
 
 /** Texto que pode ficar em branco: a loja esconde a linha. */
 function optionalText(label: string, max: number) {
@@ -27,6 +28,10 @@ function optionalText(label: string, max: number) {
     .string(`Informe ${label}`)
     .trim()
     .max(max, `Use até ${max} caracteres em: ${label}`);
+}
+
+function lineOfText(label: string, max: number) {
+  return optionalText(label, max).overwrite(toOneLine);
 }
 
 function color(label: string) {
@@ -75,11 +80,11 @@ export const saveStoreSchema = z.object(
       STORE_RETURN_POLICY_MAX_LENGTH,
     ),
     // Ausente mantém o que está salvo.
-    legalName: optionalText(
+    legalName: lineOfText(
       "a razão social",
       STORE_LEGAL_NAME_MAX_LENGTH,
     ).optional(),
-    tagline: optionalText(
+    tagline: lineOfText(
       "a frase de abertura",
       STORE_TAGLINE_MAX_LENGTH,
     ).optional(),
@@ -88,19 +93,19 @@ export const saveStoreSchema = z.object(
       "a história da loja",
       STORE_ABOUT_MAX_LENGTH,
     ).optional(),
-    coverAlt: optionalText(
+    coverAlt: lineOfText(
       "a descrição da foto de capa",
       STORE_PHOTO_ALT_MAX_LENGTH,
     ).optional(),
-    aboutPhotoAlt: optionalText(
+    aboutPhotoAlt: lineOfText(
       "a descrição da foto da história",
       STORE_PHOTO_ALT_MAX_LENGTH,
     ).optional(),
-    paymentInfo: optionalText(
+    paymentInfo: lineOfText(
       "o pagamento",
       STORE_PAYMENT_INFO_MAX_LENGTH,
     ).optional(),
-    shippingInfo: optionalText(
+    shippingInfo: lineOfText(
       "o frete",
       STORE_SHIPPING_INFO_MAX_LENGTH,
     ).optional(),
