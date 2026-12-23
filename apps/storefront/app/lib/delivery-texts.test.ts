@@ -18,12 +18,20 @@ test("preço da entrega", () => {
   assert.equal(deliveryPrice({ priceCents: null }), "A combinar com a loja");
 });
 
-test("o prazo soma produção e entrega", () => {
-  const { CARRIER, PICKUP, COURIER_ARRANGED } = DeliveryMethod;
+test("o prazo soma produção e entrega, menos na transportadora", () => {
+  const { CARRIER, COURIER, PICKUP, COURIER_ARRANGED } = DeliveryMethod;
   const cases: [DeliveryMethod, number | null, number, string][] = [
-    [CARRIER, 7, 3, "Chega em até 10 dias depois do pagamento."],
-    [CARRIER, 1, 0, "Chega em até 1 dia depois do pagamento."],
-    [CARRIER, 0, 0, "Chega no dia do pagamento."],
+    [
+      CARRIER,
+      7,
+      5,
+      "Envio em até 5 dias depois do pagamento. Chega em até 7 dias úteis depois do envio.",
+    ],
+    [CARRIER, 7, 0, "Chega em até 7 dias úteis depois do envio."],
+    [CARRIER, 1, 0, "Chega em até 1 dia útil depois do envio."],
+    [CARRIER, 0, 0, "Chega no dia do envio."],
+    [COURIER, 1, 5, "Chega em até 6 dias depois do pagamento."],
+    [COURIER, 0, 0, "Chega no dia do pagamento."],
     [PICKUP, 1, 5, "Pronto para retirar em até 6 dias depois do pagamento."],
     [PICKUP, 0, 0, "Pronto para retirar no dia do pagamento."],
     [COURIER_ARRANGED, null, 0, "Prazo a combinar com a loja."],

@@ -144,7 +144,9 @@ export default function ProductPage({
           ) : null}
           {inCart ? (
             <>
+              {/* A chave apaga a entrega calculada para o produto anterior. */}
               <ProductDelivery
+                key={product.slug}
                 slug={product.slug}
                 variantId={variant.id}
                 message={questionMessage(product, variant)}

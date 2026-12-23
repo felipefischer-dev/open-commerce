@@ -1,5 +1,5 @@
 import { formatPostalCode } from "@open-commerce/shared";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { PostalCodeForm } from "@/components/postal-code-form";
 import { useDestination } from "@/hooks/use-destination";
 import { type QuoteResult, useQuote } from "@/hooks/use-quote";
@@ -9,6 +9,7 @@ import {
   deliveryName,
   deliveryPrice,
 } from "@/lib/delivery-texts";
+import { isCalculated } from "@/lib/quote-checks";
 import { useStore } from "@/lib/store";
 import type { DeliveryOption, Destination } from "@/lib/types";
 
@@ -89,41 +90,57 @@ export function DeliveryOptions({
   message: string;
 }) {
   const { quote, destination, loading, error, retry } = result;
-  if (error) {
-    return (
-      <div role="alert" className="mt-3 text-[0.9375rem]">
-        <p>{error}</p>
-        <Retry onClick={retry} />
-      </div>
-    );
+  const area = useRef<HTMLDivElement>(null);
+  const calculated = quote !== null && isCalculated(quote);
+  const options = calculated ? quote.deliveryOptions : [];
+
+  function tryAgain(): void {
+    retry();
+    // O botão some enquanto calcula.
+    area.current?.focus({ preventScroll: true });
   }
-  const options = quote?.deliveryOptions ?? [];
-  const nothing = quote && destination && options.length === 0;
+
   return (
-    <div className="mt-3 text-[0.9375rem]" aria-busy={loading}>
-      <p role="status" className="empty:hidden">
-        {loading
-          ? "Calculando…"
-          : quote && destination
-            ? `Entrega para ${place(destination)}`
-            : null}
-      </p>
-      {options.length > 0 ? (
-        <div className="mt-2">
-          <Options
-            options={options}
-            productionDays={quote?.productionDays ?? 0}
-          />
+    <div
+      ref={area}
+      tabIndex={-1}
+      className="mt-3 text-[0.9375rem]"
+      aria-busy={loading}
+    >
+      {error ? (
+        <div role="alert">
+          <p>{error}</p>
+          <Retry onClick={tryAgain} />
         </div>
-      ) : null}
-      {quote?.carrierFailed ? (
-        <div className="mt-2">
-          <p>Não deu para calcular o frete da transportadora agora.</p>
-          <Retry onClick={retry} />
-        </div>
-      ) : nothing ? (
-        <NoDelivery destination={destination} message={message} />
-      ) : null}
+      ) : (
+        <>
+          <p role="status" className="empty:hidden">
+            {loading
+              ? "Calculando…"
+              : quote && destination
+                ? calculated
+                  ? `Entrega para ${place(destination)}`
+                  : "Sem item disponível na quantidade pedida, não dá para calcular a entrega."
+                : null}
+          </p>
+          {options.length > 0 ? (
+            <div className="mt-2">
+              <Options
+                options={options}
+                productionDays={quote?.productionDays ?? 0}
+              />
+            </div>
+          ) : null}
+          {calculated && quote.carrierFailed ? (
+            <div className="mt-2">
+              <p>Não deu para calcular o frete da transportadora agora.</p>
+              <Retry onClick={tryAgain} />
+            </div>
+          ) : calculated && destination && options.length === 0 && !loading ? (
+            <NoDelivery destination={destination} message={message} />
+          ) : null}
+        </>
+      )}
     </div>
   );
 }
@@ -150,7 +167,7 @@ export function ProductDelivery({
   const result = useQuote(input);
   return (
     <section aria-label="Entrega" className="mt-6">
-      <PostalCodeForm onReady={() => setAsked(true)} />
+      <PostalCodeForm onReady={() => setAsked(true)} onRepeat={result.retry} />
       {input ? <DeliveryOptions result={result} message={message} /> : null}
     </section>
   );

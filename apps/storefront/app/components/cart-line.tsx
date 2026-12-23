@@ -16,8 +16,12 @@ const STEP =
 const TEXT_BUTTON =
   "inline-flex min-h-11 cursor-pointer items-center underline underline-offset-4 hover:decoration-2";
 
-export function quantityId(variantId: string): string {
+function quantityId(variantId: string): string {
   return `quantidade-${variantId}`;
+}
+
+export function removeId(variantId: string): string {
+  return `remover-${variantId}`;
 }
 
 function Thumb({ item }: { item: QuotedItem | undefined }) {
@@ -83,7 +87,12 @@ function Quantity({ item, name }: { item: CartItem; name: string }) {
 
   return (
     <div className="min-w-0">
-      <div className="inline-flex rounded-action border border-input">
+      <fieldset
+        id={quantityId(variantId)}
+        tabIndex={-1}
+        aria-label={`Quantidade de ${name}`}
+        className="inline-flex rounded-action border border-input"
+      >
         <button
           type="button"
           aria-label={`Diminuir a quantidade de ${name}`}
@@ -94,7 +103,6 @@ function Quantity({ item, name }: { item: CartItem; name: string }) {
           −
         </button>
         <input
-          id={quantityId(variantId)}
           type="text"
           inputMode="numeric"
           autoComplete="off"
@@ -116,7 +124,7 @@ function Quantity({ item, name }: { item: CartItem; name: string }) {
         >
           +
         </button>
-      </div>
+      </fieldset>
       <p role="status" className="max-w-52 text-sm">
         {notice ?? <span className="sr-only">{said}</span>}
       </p>
@@ -145,7 +153,8 @@ function Problem({
             changeCart((cart) =>
               setQuantity(cart, item.variantId, maxQuantity),
             );
-            // O botão some: o foco vai para a quantidade que ele mudou.
+            // O botão some: o foco vai para a quantidade que ele mudou, sem
+            // entrar no campo, que abriria o teclado do celular.
             document.getElementById(quantityId(item.variantId))?.focus();
           }}
           className={TEXT_BUTTON}
@@ -166,17 +175,22 @@ function Problem({
 export function CartLine({
   item,
   known,
+  outdated = false,
   onRemove,
 }: {
   item: CartItem;
   /** Do último orçamento; falta enquanto ele não chega. */
   known: QuotedItem | undefined;
+  /** O orçamento falhou e o que se sabe não é da quantidade de agora. */
+  outdated?: boolean;
   onRemove: () => void;
 }) {
   const gone = known?.status === CartItemStatus.UNAVAILABLE;
   const name =
     known === undefined
-      ? "Conferindo o item…"
+      ? outdated
+        ? "Item do carrinho"
+        : "Conferindo o item…"
       : known.name || "Produto que saiu da loja";
   return (
     <li className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-4 border-b py-5 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-x-6">
@@ -220,6 +234,7 @@ export function CartLine({
           {/* No celular o total fica ao lado da quantidade. */}
           <div className="max-sm:order-1 max-sm:basis-full">
             <button
+              id={removeId(item.variantId)}
               type="button"
               onClick={onRemove}
               className={cn(TEXT_BUTTON, "text-[0.9375rem]")}
@@ -227,7 +242,7 @@ export function CartLine({
               Remover<span className="sr-only"> {name}</span>
             </button>
           </div>
-          {known?.status === CartItemStatus.OK ? (
+          {known?.status === CartItemStatus.OK && !outdated ? (
             <p className="ml-auto flex min-h-11 items-center font-semibold tabular-nums">
               <span className="sr-only">Total do item: </span>
               {formatCents(known.unitPriceCents * known.quantity)}

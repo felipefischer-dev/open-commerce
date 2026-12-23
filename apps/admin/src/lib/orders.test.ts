@@ -343,14 +343,24 @@ test("o rastreio só existe na transportadora, ao enviar e depois", () => {
 });
 
 test("o prazo soma produção e entrega", () => {
-  const text = (productionDays: number, days: number | null) =>
-    deadlineText({ productionDays, delivery: delivery(CARRIER, days) });
+  const text = (productionDays: number, days: number | null, by = COURIER) =>
+    deadlineText({ productionDays, delivery: delivery(by, days) });
   assert.equal(text(5, 7), "12 dias (5 de produção e 7 de entrega)");
   assert.equal(text(0, 1), "1 dia");
   assert.equal(text(2, 0), "2 dias");
   assert.equal(text(0, 0), "No mesmo dia");
   assert.equal(text(0, null), "A combinar");
   assert.equal(text(1, null), "1 dia de produção, e a entrega a combinar");
+  // A transportadora conta em dias úteis, que não se somam aos de produção.
+  assert.equal(
+    text(5, 7, CARRIER),
+    "5 dias de produção e 7 dias úteis de entrega",
+  );
+  assert.equal(
+    text(1, 1, CARRIER),
+    "1 dia de produção e 1 dia útil de entrega",
+  );
+  assert.equal(text(0, 7, CARRIER), "7 dias úteis de entrega");
 });
 
 test("o endereço sai em linhas, com ou sem complemento", () => {

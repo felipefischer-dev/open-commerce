@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Link } from "react-router";
-import { CartLine, quantityId } from "@/components/cart-line";
+import { CartLine, removeId } from "@/components/cart-line";
 import { CartSummary } from "@/components/cart-summary";
 import { PageMeta } from "@/components/page-meta";
 import { PageTitle } from "@/components/page-title";
@@ -12,6 +12,7 @@ import { useQuote } from "@/hooks/use-quote";
 import { addItem, countUnits, removeItem } from "@/lib/cart";
 import { unitsLabel } from "@/lib/cart-texts";
 import { hasContact } from "@/lib/purchase";
+import { isQuoted } from "@/lib/quote-checks";
 import { useStore } from "@/lib/store";
 import type { CartItem, QuotedItem } from "@/lib/types";
 
@@ -68,7 +69,8 @@ export default function CartPage() {
       setNotice(changeCart((current) => addItem(current, item, position)));
       setRemoved(null);
     });
-    document.getElementById(quantityId(item.variantId))?.focus();
+    // De volta ao botão que a pessoa tinha usado.
+    document.getElementById(removeId(item.variantId))?.focus();
   }
 
   const lines = items.map((item, position) => (
@@ -76,6 +78,7 @@ export default function CartPage() {
       key={item.variantId}
       item={item}
       known={known.get(item.variantId)}
+      outdated={result.error !== null && !isQuoted(item, result.quote)}
       onRemove={() => remove(item, position)}
     />
   ));
@@ -129,9 +132,7 @@ export default function CartPage() {
             </ul>
           ) : null}
           {items.length > 0 ? (
-            <div className="min-w-0">
-              <CartSummary cart={items} result={result} />
-            </div>
+            <CartSummary cart={items} result={result} />
           ) : null}
         </div>
         {cart !== null && items.length === 0 ? (

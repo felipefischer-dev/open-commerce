@@ -315,7 +315,10 @@ export function itemCountText(count: number): string {
   return plural(count, "item", "itens");
 }
 
-/** Produção mais entrega, contadas do pagamento. */
+/**
+ * Produção mais entrega, contadas do pagamento. A transportadora conta só dias
+ * úteis, depois do envio: somar os dois daria um prazo curto demais.
+ */
 export function deadlineText({
   productionDays,
   delivery,
@@ -325,6 +328,12 @@ export function deadlineText({
     return productionDays === 0
       ? "A combinar"
       : `${plural(productionDays, "dia", "dias")} de produção, e a entrega a combinar`;
+  }
+  if (delivery.method === DeliveryMethod.CARRIER && days > 0) {
+    const arrival = `${plural(days, "dia útil", "dias úteis")} de entrega`;
+    return productionDays === 0
+      ? arrival
+      : `${plural(productionDays, "dia", "dias")} de produção e ${arrival}`;
   }
   const total = productionDays + days;
   if (total === 0) return "No mesmo dia";

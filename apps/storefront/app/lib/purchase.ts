@@ -16,7 +16,7 @@ export function purchaseTerms(
   if (!checkoutEnabled) return { paymentInfo, shippingInfo };
   return {
     paymentInfo: paymentInfo || "Pix ou cartão, pelo Mercado Pago",
-    shippingInfo: shippingInfo || "Calculado pelo CEP, antes de pagar",
+    shippingInfo: shippingInfo || "Veja as opções pelo CEP, antes de pagar",
   };
 }
 
