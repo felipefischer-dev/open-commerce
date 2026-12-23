@@ -52,8 +52,8 @@ export function StorePreview({
   colors: StoreColors;
 }) {
   const samples = useSamples();
-  const atelier = theme === StoreTheme.ATELIER;
-  const market = theme === StoreTheme.MARKET;
+  const workbench = theme === StoreTheme.WORKBENCH;
+  const label = theme === StoreTheme.LABEL;
   const display: CSSProperties = { fontFamily: "var(--font-display)" };
 
   return (
@@ -67,22 +67,22 @@ export function StorePreview({
         style={display}
         className={cn(
           "truncate px-4 py-3 text-lg font-semibold",
-          atelier && "pt-6 pb-3 text-center text-3xl font-normal",
-          market && "bg-foreground font-extrabold text-background",
-          !atelier && !market && "border-b border-(--border)",
+          label && "bg-(--brand) font-extrabold text-(--brand-foreground)",
+          !label && "border-b border-(--border)",
         )}
       >
         {name.trim() || "Nome da loja"}
       </p>
-      <div className={cn("grid grid-cols-2 gap-4 p-4", atelier && "items-end")}>
+      <div
+        className={cn("grid grid-cols-2 gap-4 p-4", workbench && "items-end")}
+      >
         {samples.map((sample, index) => (
           <div
             key={sample.id}
             className={cn(
               "min-w-0",
-              market && "rounded-lg border-2 border-foreground p-2",
-              atelier && index === 0 && "col-span-2 grid grid-cols-2 gap-4",
-              atelier && index === 1 && "hidden",
+              workbench && index === 0 && "col-span-2 grid grid-cols-2 gap-4",
+              workbench && index === 1 && "hidden",
             )}
           >
             {sample.thumbUrl ? (
@@ -98,25 +98,18 @@ export function StorePreview({
                 className="w-full rounded-lg bg-muted"
               />
             )}
-            <div className={cn("pt-2", atelier && "self-end")}>
+            <div className={cn("pt-2", workbench && "self-end")}>
               <p
                 style={display}
                 className={cn(
                   "truncate text-sm",
-                  market && "font-bold",
-                  atelier && "text-2xl leading-tight whitespace-normal",
+                  label && "text-lg font-extrabold",
+                  workbench && "text-2xl leading-tight whitespace-normal",
                 )}
               >
                 {sample.name}
               </p>
-              <p
-                className={cn(
-                  "mt-1 text-sm font-semibold",
-                  atelier && "font-normal text-muted-foreground",
-                  market &&
-                    "inline-block rounded-sm bg-foreground px-2 py-0.5 text-background",
-                )}
-              >
+              <p className="mt-1 text-sm font-semibold">
                 {formatCents(sample.priceCents)}
               </p>
             </div>

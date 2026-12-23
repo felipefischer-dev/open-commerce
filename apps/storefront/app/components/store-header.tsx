@@ -1,17 +1,114 @@
-import { Link } from "react-router";
+import type { KeyboardEvent } from "react";
+import { Link, NavLink, useLocation } from "react-router";
+import { headlineSize } from "@/lib/layout";
+import { hasContact } from "@/lib/purchase";
 import { storeName, useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
+
+/** Nome comprido desce de tamanho em vez de empurrar o menu. */
+const NAME_SIZES = [
+  "text-[1.4375rem] lg:text-[1.625rem] workbench:text-[1.3125rem] workbench:lg:text-[1.5625rem] label:text-[1.9375rem] label:lg:text-[2.375rem]",
+  "text-[1.1875rem] lg:text-[1.375rem] workbench:text-[1.125rem] workbench:lg:text-[1.375rem] label:text-[1.625rem] label:lg:text-[2.125rem]",
+  "text-[1.0625rem] lg:text-[1.1875rem] workbench:text-base workbench:lg:text-[1.1875rem] label:text-[1.375rem] label:lg:text-[1.75rem]",
+  "text-[1.0625rem] lg:text-[1.1875rem] workbench:text-base workbench:lg:text-[1.1875rem] label:text-[1.375rem] label:lg:text-[1.75rem]",
+] as const;
+
+function navLinks(about: boolean) {
+  return [
+    { to: "/produtos", label: "Produtos" },
+    ...(about ? [{ to: "/sobre", label: "Sobre a loja" }] : []),
+    { to: "/trocas", label: "Trocas" },
+  ];
+}
+
+const NAV_LINK =
+  "inline-flex min-h-11 items-center decoration-2 underline-offset-[7px] hover:underline aria-[current=page]:underline";
+const MENU_LINK =
+  "flex min-h-13 items-center border-t text-lg font-medium decoration-2 underline-offset-[6px] aria-[current=page]:underline";
+
+function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>): void {
+  if (event.key !== "Escape") return;
+  event.currentTarget.open = false;
+  event.currentTarget.querySelector("summary")?.focus();
+}
 
 export function StoreHeader() {
   const store = useStore();
+  const location = useLocation();
+  const name = storeName(store);
+  const links = navLinks(store.about !== "");
+  const contact = hasContact(store);
+  const home = location.pathname === "/";
+
   return (
-    <header className="border-b atelier:border-b-0 market:border-b-0 market:bg-foreground market:text-background">
-      <div className="page flex items-center py-3 atelier:justify-center atelier:pt-10 atelier:pb-4 market:py-4">
+    <header
+      className={cn(
+        "relative z-10 label:on-brand",
+        // Na página inicial a foto encosta no cabeçalho.
+        !home && "showcase:border-b",
+      )}
+    >
+      <div className="flex min-h-15 items-center gap-8 px-(--gutter) py-1.5 lg:min-h-19 workbench:min-h-17 workbench:lg:min-h-23 label:min-h-16 label:lg:min-h-21">
         <Link
           to="/"
-          className="inline-flex min-h-11 min-w-0 items-center font-display text-xl font-semibold wrap-anywhere atelier:text-center atelier:text-4xl atelier:leading-tight atelier:font-normal market:text-2xl market:font-extrabold market:outline-current"
+          className={cn(
+            "inline-flex min-h-11 min-w-0 items-center text-balance display showcase:font-bold showcase:tracking-[-0.035em] workbench:font-semibold",
+            NAME_SIZES[headlineSize(name)],
+          )}
         >
-          {storeName(store)}
+          {store.logo ? (
+            <img
+              src={store.logo.url}
+              alt={name}
+              width={store.logo.width}
+              height={store.logo.height}
+              className="h-auto max-h-11 w-auto max-w-44 object-contain lg:max-h-13 lg:max-w-60"
+            />
+          ) : (
+            <span className="min-w-0 wrap-break-word">{name}</span>
+          )}
         </Link>
+        <nav
+          aria-label="Principal"
+          className="ml-auto hidden shrink-0 gap-7 font-medium md:flex label:font-semibold"
+        >
+          {links.map(({ to, label }) => (
+            <NavLink key={to} to={to} end className={NAV_LINK}>
+              {label}
+            </NavLink>
+          ))}
+          {contact ? (
+            <a href="#contato" className={NAV_LINK}>
+              Contato
+            </a>
+          ) : null}
+        </nav>
+        {/* A chave remonta o menu fechado a cada navegação. */}
+        <details
+          key={`${location.key}${location.hash}`}
+          onKeyDown={closeOnEscape}
+          className="group ml-auto shrink-0 md:hidden"
+        >
+          <summary className="-mr-3 flex min-h-11 min-w-11 cursor-pointer list-none items-center px-3 font-medium label:font-semibold [&::-webkit-details-marker]:hidden">
+            <span className="group-open:hidden">Menu</span>
+            <span className="hidden group-open:inline">Fechar</span>
+          </summary>
+          <nav
+            aria-label="Menu"
+            className="absolute inset-x-0 top-full border-b bg-background px-(--gutter) pb-3 text-foreground label:on-brand"
+          >
+            {links.map(({ to, label }) => (
+              <NavLink key={to} to={to} end className={MENU_LINK}>
+                {label}
+              </NavLink>
+            ))}
+            {contact ? (
+              <a href="#contato" className={MENU_LINK}>
+                Contato
+              </a>
+            ) : null}
+          </nav>
+        </details>
       </div>
     </header>
   );

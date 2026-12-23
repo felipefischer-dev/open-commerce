@@ -10,7 +10,7 @@ import { TimeStamps } from "./base.model.js";
 /** Cada instalação atende uma loja: a coleção tem um documento só. */
 export const STORE_KEY = "store";
 
-const defaultColors = STORE_THEME_COLORS[StoreTheme.ESSENTIAL];
+const defaultColors = STORE_THEME_COLORS[StoreTheme.SHOWCASE];
 
 export class StoreColorChoice {
   @prop({ type: () => String, required: true })
@@ -47,7 +47,7 @@ export class Store extends TimeStamps {
     type: () => String,
     required: true,
     enum: StoreTheme,
-    default: StoreTheme.ESSENTIAL,
+    default: StoreTheme.SHOWCASE,
   })
   public theme!: StoreTheme;
 

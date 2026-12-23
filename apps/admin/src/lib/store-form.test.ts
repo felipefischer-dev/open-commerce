@@ -16,8 +16,8 @@ import type { Store } from "@/lib/types";
 
 const store: Store = {
   name: "Oficina da Lia",
-  theme: StoreTheme.ESSENTIAL,
-  colors: { ...STORE_THEME_COLORS[StoreTheme.ESSENTIAL] },
+  theme: StoreTheme.SHOWCASE,
+  colors: { ...STORE_THEME_COLORS[StoreTheme.SHOWCASE] },
   document: "11222333000181",
   address: "Rua das Flores, 10",
   email: "oi@loja.com.br",
@@ -40,12 +40,12 @@ test("a cor aceita código sem # e em maiúsculas", () => {
 
 test("trocar de tema leva as cores, menos as que a pessoa escolheu", () => {
   const state = fromStore(store);
-  const atelier = changeTheme(state, StoreTheme.ATELIER);
-  assert.deepEqual(atelier.colors, STORE_THEME_COLORS[StoreTheme.ATELIER]);
-  assert.equal(hasCustomColors(atelier), false);
+  const workbench = changeTheme(state, StoreTheme.WORKBENCH);
+  assert.deepEqual(workbench.colors, STORE_THEME_COLORS[StoreTheme.WORKBENCH]);
+  assert.equal(hasCustomColors(workbench), false);
 
   const colors = { primary: "#aa0000", background: "#ffffff" };
-  const custom = changeTheme({ ...state, colors }, StoreTheme.MARKET);
+  const custom = changeTheme({ ...state, colors }, StoreTheme.LABEL);
   assert.deepEqual(custom.colors, colors);
   assert.equal(hasCustomColors(custom), true);
 });
@@ -57,7 +57,7 @@ test("a prévia não quebra com um código pela metade", () => {
       ...state,
       colors: { primary: "#12", background: "eeeeee" },
     }),
-    { primary: "#1e3a5f", background: "#eeeeee" },
+    { primary: "#1f4a3d", background: "#eeeeee" },
   );
 });
 
