@@ -76,6 +76,63 @@ R2_SECRET_ACCESS_KEY=  # Secret Access Key do token
 
 Preencha as quatro ou nenhuma. Com só uma parte, a API não inicia e avisa o que falta.
 
+## Pagamento, frete e e-mails
+
+Os três são opcionais e independentes. Preencha as variáveis no `.env` e reinicie a API. Com
+Docker, aplique com `docker compose up -d`: o `docker compose restart` mantém os valores antigos.
+Na VPS, use o comando completo de [deploy/README.md](deploy/README.md), que mantém as versões em
+produção. Com só uma parte de um grupo, a API não inicia e avisa o que falta.
+
+| Sem configurar | O que acontece                                                       |
+| -------------- | -------------------------------------------------------------------- |
+| Mercado Pago   | A loja mostra o catálogo, mas não fecha pedidos.                     |
+| Melhor Envio   | Sem transportadora. Retirada, motoboy e entrega combinada funcionam. |
+| SMTP           | Nenhum e-mail sai. Quem comprou acompanha pela página do pedido.     |
+
+**Mercado Pago.** Em [Suas integrações](https://www.mercadopago.com.br/developers/panel/app), crie
+uma aplicação. Os nomes das telas podem ter mudado: esta parte não foi conferida no painel deles.
+
+```bash
+STORE_URL=                    # endereço público da loja, com https
+MERCADO_PAGO_ACCESS_TOKEN=    # Access Token de produção
+MERCADO_PAGO_WEBHOOK_SECRET=  # assinatura secreta, mostrada ao salvar o webhook
+```
+
+Na configuração de webhooks da aplicação, informe a URL `https://<loja>/webhooks/mercado-pago` e
+marque o evento **Pagamentos**. O nginx precisa levar esse caminho até a API, como em
+[deploy/nginx/loja.conf.example](deploy/nginx/loja.conf.example). Se um aviso se perder, a API
+consulta os pagamentos sozinha a cada poucos minutos.
+
+Sem https, nenhum aviso chega. A loja ainda encontra os pagamentos sozinha, mas uma devolução ou
+contestação feita direto no Mercado Pago só é percebida no primeiro dia depois do pedido.
+
+O pedido espera o pagamento por uma hora. Boleto e pagamento em lotérica ficam de fora, porque
+levam dias. Ao cancelar um pedido pago pelo painel, o dinheiro é devolvido antes.
+
+**Melhor Envio.** Gere um token na sua conta, com permissão para calcular fretes (o nome exato da
+permissão não foi confirmado). O ambiente de testes tem conta e token próprios.
+
+```bash
+MELHOR_ENVIO_TOKEN=
+MELHOR_ENVIO_EMAIL=           # contato exigido pelo Melhor Envio
+MELHOR_ENVIO_SANDBOX=false    # true: ambiente de testes
+```
+
+Ligue a transportadora nas entregas da loja, com o CEP de origem. Ela só aparece quando todos os
+produtos do carrinho têm peso e medidas da embalagem.
+
+**E-mails.** Use o SMTP do seu provedor. O endereço do remetente precisa ser um que ele aceite.
+
+```bash
+SMTP_HOST=
+SMTP_FROM=                    # só o endereço; o nome é o da loja
+SMTP_PORT=587                 # 465 usa TLS desde a conexão
+SMTP_USER=
+SMTP_PASSWORD=
+```
+
+Os e-mails também usam `STORE_URL`. O aviso de pedido novo vai para o e-mail cadastrado em **Loja**.
+
 ## Estrutura
 
 ```

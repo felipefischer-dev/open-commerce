@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { isValidEmail } from "@open-commerce/shared";
 import { z } from "zod";
 
 const envPath = fileURLToPath(new URL("../../../../.env", import.meta.url));
@@ -18,6 +19,13 @@ const optionalEnvString = z
   .string()
   .optional()
   .transform((value) => (value === "" ? undefined : value));
+
+function optionalEnvEmail(message: string) {
+  return optionalEnvString.refine(
+    (value) => value === undefined || isValidEmail(value),
+    message,
+  );
+}
 
 const envSchema = z.object({
   MONGODB_URI: z
@@ -50,6 +58,30 @@ const envSchema = z.object({
       z.url({ protocol: /^https?$/, error: "STORE_URL inválida" }).optional(),
     )
     .transform((value) => value?.replace(/\/+$/, "")),
+  MELHOR_ENVIO_TOKEN: optionalEnvString,
+  MELHOR_ENVIO_EMAIL: optionalEnvEmail("MELHOR_ENVIO_EMAIL inválido"),
+  MELHOR_ENVIO_SANDBOX: optionalEnvString
+    .pipe(
+      z
+        .enum(["true", "false"], "MELHOR_ENVIO_SANDBOX aceita true ou false")
+        .optional(),
+    )
+    .transform((value) => value === "true"),
+  SMTP_HOST: optionalEnvString,
+  SMTP_FROM: optionalEnvEmail(
+    "SMTP_FROM inválido: use só o endereço, como pedidos@minhaloja.com.br",
+  ),
+  SMTP_PORT: optionalEnvString
+    .transform((value) => (value === undefined ? 587 : Number(value)))
+    .pipe(
+      z
+        .number("SMTP_PORT inválida")
+        .int("SMTP_PORT inválida")
+        .min(1, "SMTP_PORT inválida")
+        .max(65_535, "SMTP_PORT inválida"),
+    ),
+  SMTP_USER: optionalEnvString,
+  SMTP_PASSWORD: optionalEnvString,
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -131,3 +163,87 @@ function loadPaymentConfig(): PaymentConfig | null {
 
 /** `null` quando o Mercado Pago não foi configurado: a loja não fecha pedidos. */
 export const paymentConfig = loadPaymentConfig();
+
+export interface FreightConfig {
+  token: string;
+  sandbox: boolean;
+  /** O Melhor Envio exige o nome do aplicativo e um e-mail de contato. */
+  userAgent: string;
+}
+
+function loadFreightConfig(): FreightConfig | null {
+  const token = env.MELHOR_ENVIO_TOKEN;
+  const email = env.MELHOR_ENVIO_EMAIL;
+
+  if (!token && !email) return null;
+  if (!token || !email) {
+    throw new Error(
+      `Configuração do Melhor Envio incompleta no arquivo .env. Falta: ${token ? "MELHOR_ENVIO_EMAIL" : "MELHOR_ENVIO_TOKEN"}. Preencha as duas variáveis ou deixe as duas em branco.`,
+    );
+  }
+
+  return {
+    token,
+    sandbox: env.MELHOR_ENVIO_SANDBOX,
+    userAgent: `Open Commerce (${email})`,
+  };
+}
+
+/** `null` quando o Melhor Envio não foi configurado: sem transportadora. */
+export const freightConfig = loadFreightConfig();
+
+export interface MailConfig {
+  host: string;
+  port: number;
+  /** TLS desde a conexão, na porta 465. */
+  implicitTls: boolean;
+  /** Fora da 465, a senha só segue depois do STARTTLS. */
+  requireStartTls: boolean;
+  auth: { user: string; password: string } | null;
+  from: string;
+  /** Endereço público da loja, sem barra no fim. */
+  storeUrl: string;
+}
+
+function isLoopback(host: string): boolean {
+  return (
+    host === "localhost" || host === "::1" || /^127(\.\d{1,3}){3}$/.test(host)
+  );
+}
+
+function loadMailConfig(): MailConfig | null {
+  const host = env.SMTP_HOST;
+  const from = env.SMTP_FROM;
+  const user = env.SMTP_USER;
+  const password = env.SMTP_PASSWORD;
+  const storeUrl = env.STORE_URL;
+
+  // Só o endereço da loja ou a porta, sem o resto, não ligam os e-mails.
+  if (!host && !from && !user && !password) return null;
+  const missing = Object.entries({
+    SMTP_HOST: host,
+    SMTP_FROM: from,
+    STORE_URL: storeUrl,
+    // O usuário e a senha são opcionais, mas só juntos.
+    ...(user || password ? { SMTP_USER: user, SMTP_PASSWORD: password } : {}),
+  }).flatMap(([name, value]) => (value ? [] : [name]));
+  if (!host || !from || !storeUrl || missing.length > 0) {
+    throw new Error(
+      `Configuração dos e-mails incompleta no arquivo .env. Falta: ${missing.join(", ")}. Preencha essas variáveis ou deixe todas as SMTP em branco.`,
+    );
+  }
+
+  const implicitTls = env.SMTP_PORT === 465;
+  return {
+    host,
+    port: env.SMTP_PORT,
+    implicitTls,
+    requireStartTls: !implicitTls && !isLoopback(host),
+    auth: user && password ? { user, password } : null,
+    from,
+    storeUrl,
+  };
+}
+
+/** `null` quando o SMTP não foi configurado: nenhum e-mail é enviado. */
+export const mailConfig = loadMailConfig();

@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import {
   CartItemStatus,
   ORDER_PAYMENT_WINDOW_MINUTES,
+  OrderEmailKind,
   OrderStatus,
 } from "@open-commerce/shared";
 import { Types } from "mongoose";
@@ -9,8 +10,10 @@ import { createIpThrottle } from "../../internal/ip-throttle.js";
 import { CounterModel } from "../../models/counter.model.js";
 import { OrderModel } from "../../models/order.model.js";
 import { httpError, isDuplicateKey } from "../../utils/errors.js";
+import { OrderEmailsService } from "../orders/order-emails.service.js";
 import { OrderStockService } from "../orders/order-stock.service.js";
-import type { PlaceOrderInput } from "./checkout.schema.js";
+import { PaymentPageService } from "../payments/payment-page.service.js";
+import { isCarrierOption, type PlaceOrderInput } from "./checkout.schema.js";
 import { CheckoutService } from "./checkout.service.js";
 
 /** Pedidos esperando pagamento que um e-mail pode ter ao mesmo tempo. */
@@ -65,21 +68,31 @@ function tooSlow() {
 /** O pedido que essa chave já criou, para responder o mesmo de novo. */
 async function findPlaced(
   idempotencyKey: string,
+  ip: string,
 ): Promise<PlacedOrderDto | null> {
   const row = await OrderModel.findOne({ idempotencyKey })
-    .select("token number paymentUrl placedAt")
+    .select("token number paymentUrl placedAt status expiresAt")
     .lean();
   if (!row) return null;
   if (row.placedAt === null || row.number === null) throw beingCreated();
-  return { token: row.token, number: row.number, paymentUrl: row.paymentUrl };
+  const payable =
+    row.status === OrderStatus.AWAITING_PAYMENT &&
+    row.expiresAt !== null &&
+    row.expiresAt.getTime() > Date.now();
+  const paymentUrl =
+    row.paymentUrl === null && payable
+      ? await PaymentPageService.retryCreate(row._id, ip)
+      : row.paymentUrl;
+  return { token: row.token, number: row.number, paymentUrl };
 }
 
 /** Compara o que a pessoa viu com os dados de agora. */
-async function check(input: PlaceOrderInput) {
-  const cart = await CheckoutService.priceCart({
-    items: input.items,
-    destination: input.address,
-  });
+async function check(input: PlaceOrderInput, ip: string) {
+  const withCarrier = isCarrierOption(input.deliveryOptionId);
+  const cart = await CheckoutService.priceCart(
+    { items: input.items, destination: input.address },
+    { ip, withCarrier },
+  );
   if (!cart.enabled) {
     throw httpError(409, "A loja ainda não fecha pedidos pelo site.");
   }
@@ -92,6 +105,8 @@ async function check(input: PlaceOrderInput) {
     ({ id }) => id === input.deliveryOptionId,
   );
   if (!delivery) {
+    // Sem o frete calculado, não dá para dizer que a entrega não existe.
+    if (cart.carrierError) throw cart.carrierError;
     throw httpError(
       409,
       "Essa forma de entrega não está disponível para o endereço. Escolha outra.",
@@ -167,16 +182,16 @@ export async function place(
   const { idempotencyKey } = input;
   // Antes da conferência: o próprio pedido já ocupa o estoque e conta no
   // limite do e-mail, e a repetição seria recusada por causa dele.
-  const repeated = await findPlaced(idempotencyKey);
+  const repeated = await findPlaced(idempotencyKey, ip);
   if (repeated) return repeated;
   countNewOrder(ip);
 
   let checked: Awaited<ReturnType<typeof check>>;
   try {
-    checked = await check(input);
+    checked = await check(input, ip);
   } catch (error) {
     // Um envio igual, em paralelo, pode ter levado a última unidade.
-    const parallel = await findPlaced(idempotencyKey);
+    const parallel = await findPlaced(idempotencyKey, ip);
     if (parallel) return parallel;
     throw error;
   }
@@ -219,11 +234,12 @@ export async function place(
     await OrderModel.create(order);
   } catch (error) {
     if (!isDuplicateKey(error, "idempotencyKey")) throw error;
-    const parallel = await findPlaced(idempotencyKey);
+    const parallel = await findPlaced(idempotencyKey, ip);
     if (parallel) return parallel;
     throw beingCreated();
   }
 
+  let number: number;
   try {
     await takeOpenSlot(order._id);
     for (const item of inStockOrder(order.items)) {
@@ -233,7 +249,7 @@ export async function place(
       }
     }
 
-    const number = await takeNumber();
+    number = await takeNumber();
     const now = new Date();
     const placed = await OrderModel.updateOne(
       // A situação muda quando a varredura desiste do pedido.
@@ -249,12 +265,14 @@ export async function place(
           expiresAt: new Date(
             now.getTime() + ORDER_PAYMENT_WINDOW_MINUTES * 60_000,
           ),
-          history: [{ status: OrderStatus.AWAITING_PAYMENT, at: now }],
+        },
+        $push: {
+          history: { status: OrderStatus.AWAITING_PAYMENT, at: now },
+          ...OrderEmailsService.queued(now, OrderEmailKind.RECEIVED),
         },
       },
     );
     if (placed.matchedCount === 0) throw tooSlow();
-    return { token: order.token, number, paymentUrl: null };
   } catch (error) {
     try {
       await OrderStockService.discard(order);
@@ -264,6 +282,10 @@ export async function place(
     }
     throw error;
   }
+
+  // Fora do try: sem a página de pagamento, o pedido continua valendo.
+  const paymentUrl = await PaymentPageService.tryCreate(order._id);
+  return { token: order.token, number, paymentUrl };
 }
 
 export * as PlaceOrderService from "./place-order.service.js";
