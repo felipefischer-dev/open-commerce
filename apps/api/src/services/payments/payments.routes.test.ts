@@ -228,7 +228,21 @@ describe("pagamento pelo Mercado Pago", { concurrency: false }, () => {
       const { token } = first.json();
       const failed = await shop.post(`/checkout/orders/${token}/payment`, {});
       assert.equal(failed.statusCode, 502);
-      assert.match(failed.json().message, /^O Mercado Pago não respondeu/);
+      // O motivo é para a loja: quem compra não resolve.
+      assert.equal(
+        failed.json().message,
+        "Não deu para abrir o pagamento agora. Tente de novo em instantes.",
+      );
+      const { OrderModel } = await import("../../models/order.model.js");
+      const { _id } = (await OrderModel.findOne({ token }).lean()) ?? {};
+      assert.match(
+        logged.at(-1) ?? "",
+        new RegExp(`pedido ${_id}: O Mercado Pago não respondeu`),
+      );
+      shop.mercadoPago.intercept(() => ({ status: 401, body: {} }));
+      const refused = await shop.post(`/checkout/orders/${token}/payment`, {});
+      assert.equal(refused.json().message, failed.json().message);
+      assert.match(logged.at(-1) ?? "", /Access Token/);
 
       shop.mercadoPago.intercept(null);
       const again = await shop.post("/checkout/orders", body);
@@ -237,7 +251,7 @@ describe("pagamento pelo Mercado Pago", { concurrency: false }, () => {
       const opened = await shop.post(`/checkout/orders/${token}/payment`, {});
       assert.deepEqual(opened.json(), { paymentUrl: again.json().paymentUrl });
       assert.equal(opened.headers["cache-control"], "no-store");
-      assert.equal(countRequests(PAGES), 3);
+      assert.equal(countRequests(PAGES), 4);
     });
 
     test("duas criações juntas devolvem o mesmo endereço", async () => {
@@ -339,7 +353,6 @@ describe("pagamento pelo Mercado Pago", { concurrency: false }, () => {
         OrderEmailKind.PAID,
         OrderEmailKind.NEW_ORDER,
       ]);
-      assert.equal((await row(id)).nextPaymentCheckAt, null);
       const shown = await shop.visit(`/checkout/orders/${token}`);
       assert.ok(!("payment" in shown.json()));
       assert.doesNotMatch(shown.body, new RegExp(String(payment.id)));
@@ -652,7 +665,76 @@ describe("pagamento pelo Mercado Pago", { concurrency: false }, () => {
       const order = await row(id);
       assert.equal(order.status, PAID);
       assert.equal(order.payment?.id, String(payment.id));
-      assert.equal(order.nextPaymentCheckAt, null);
+    });
+
+    test("pago duas vezes, com o segundo aviso perdido: o segundo volta", async () => {
+      const { id, payment } = await paidOrder();
+      const second = shop.mercadoPago.pay(id, PRICE);
+      await sweepAll(new Date(Date.now() + 6 * MINUTE));
+      assert.equal(second.status, "refunded");
+      assert.equal(payment.status, "approved");
+      const order = await row(id);
+      assert.equal(order.status, PAID);
+      assert.equal(order.payment?.id, String(payment.id));
+    });
+
+    test("depois de pago, consulta de hora em hora até um dia do prazo", async () => {
+      const { id } = await paidOrder();
+      let at = new Date(Date.now() + 6 * MINUTE);
+      for (const status of [PAID, PREPARING, READY, SHIPPED, DELIVERED]) {
+        await write(id, { status });
+        await sweepAll(at);
+        const next = new Date(at.getTime() + HOUR);
+        assert.deepEqual((await row(id)).nextPaymentCheckAt, next, status);
+        at = next;
+      }
+      const end = await afterExpiry(id, 24 * 60);
+      await sweepAll(await afterExpiry(id, 24 * 60 - 10));
+      assert.deepEqual((await row(id)).nextPaymentCheckAt, end);
+      await sweepAll(end);
+      assert.equal((await row(id)).nextPaymentCheckAt, null);
+    });
+
+    test("o pagamento bom não apaga a devolução que falta repetir", async () => {
+      const { id } = await shop.placeOrder([product]);
+      const short = shop.mercadoPago.pay(id, 1);
+      shop.mercadoPago.intercept(({ url }, answer) =>
+        url.endsWith("/refunds") ? { status: 500, body: "" } : answer(),
+      );
+      const response = await sendWebhook(shop.app, short.id);
+      assert.equal(response.statusCode, 502);
+      const good = shop.mercadoPago.pay(id, PRICE);
+      await notify(good);
+      assert.equal((await row(id)).status, PAID);
+      shop.mercadoPago.intercept(null);
+      await sweepAll();
+      assert.equal(short.status, "refunded");
+      assert.equal(good.status, "approved");
+    });
+
+    test("aprovado velho tratado depois da devolução: a consulta corrige", async () => {
+      const { id } = await shop.placeOrder([product]);
+      const payment = shop.mercadoPago.pay(id, PRICE);
+      const { PaymentsService } = await import("./payments.service.js");
+      const { GatewayPaymentStatus } = await import(
+        "../../internal/mercado-pago/mercado-pago.js"
+      );
+      payment.status = "refunded";
+      await notify(payment);
+      await PaymentsService.applyPayment({
+        id: String(payment.id),
+        status: GatewayPaymentStatus.APPROVED,
+        amountCents: PRICE,
+        refundedCents: 0,
+        method: "pix",
+        reference: id,
+      });
+      assert.equal((await row(id)).status, PAID);
+      await sweepAll(new Date(Date.now() + 6 * MINUTE));
+      const order = await row(id);
+      assert.equal(order.status, CANCELED);
+      assert.ok(order.payment?.refundedAt);
+      await expectStock(3, 0);
     });
 
     test("consulta de novo em cinco minutos, e certo no fim da folga", async () => {
@@ -915,7 +997,101 @@ describe("pagamento pelo Mercado Pago", { concurrency: false }, () => {
       await expectStock(2, 1);
       await sweepAll();
       assert.equal((await row(id)).status, PAID);
+    });
+
+    test("devolução sem resposta que termina bem depois do prazo", async () => {
+      const { id, payment } = await paidOrder();
+      const now = Date.now();
+      // Pago há dez dias: as consultas do prazo já acabaram.
+      await write(id, {
+        expiresAt: new Date(now - 240 * HOUR),
+        nextPaymentCheckAt: null,
+      });
+      shop.mercadoPago.intercept(({ url }, answer) =>
+        url.endsWith("/refunds") ? { status: 500, body: "" } : answer(),
+      );
+      assert.equal((await advance(id, PAID, CANCELED)).statusCode, 502);
+      const requested = (await row(id)).payment?.refundRequestedAt;
+      assert.ok(requested);
+      const asked = countRequests(REFUNDS);
+
+      const at = new Date(now + MINUTE);
+      await sweepAll(at);
+      const waiting = await row(id);
+      assert.equal(waiting.status, PAID);
+      assert.deepEqual(
+        waiting.nextPaymentCheckAt,
+        new Date(at.getTime() + HOUR),
+      );
+      payment.status = "refunded";
+      await sweepAll(new Date(at.getTime() + HOUR));
+      const order = await row(id);
+      assert.equal(order.status, CANCELED);
+      assert.ok(order.payment?.refundedAt);
+      await expectStock(3, 0);
+      // Só quem cancela pede a devolução.
+      assert.equal(countRequests(REFUNDS), asked);
+      await sweepAll(new Date(requested.getTime() + 24 * HOUR));
       assert.equal((await row(id)).nextPaymentCheckAt, null);
+    });
+
+    test("com a cobrança contestada, cancela sem dizer que devolveu", async () => {
+      const { id, payment } = await paidOrder();
+      await write(id, { emails: [] });
+      payment.status = "charged_back";
+      shop.mercadoPago.intercept(({ url }, answer) =>
+        url.endsWith("/refunds") ? { status: 400, body: {} } : answer(),
+      );
+      const response = await advance(id, PAID, CANCELED);
+      assert.equal(response.statusCode, 200, response.body);
+      assert.equal(response.json().refunded, false);
+      const order = await row(id);
+      assert.equal(order.status, CANCELED);
+      assert.equal(order.cancelReason, OrderCancelReason.STORE);
+      assert.equal(order.payment?.chargedBack, true);
+      assert.equal(order.payment?.refundedAt, null);
+      await expectStock(3, 0);
+      const { flush } = await import("../orders/order-emails.service.js");
+      await flush();
+      const [email, ...others] = shop.smtp.emails;
+      assert.equal(others.length, 0);
+      assert.match(email?.text ?? "", /A loja cancelou o seu pedido/);
+      assert.doesNotMatch(email?.text ?? "", /devolv/i);
+    });
+
+    test("contestado e enviado no meio: marca e responde 409", async () => {
+      const { id, payment } = await paidOrder();
+      payment.status = "charged_back";
+      shop.mercadoPago.intercept(async ({ url }, answer) => {
+        if (!url.endsWith("/refunds")) return answer();
+        await write(id, { status: SHIPPED });
+        return { status: 400, body: {} };
+      });
+      const response = await advance(id, PAID, CANCELED);
+      assert.equal(response.statusCode, 409);
+      assert.match(response.json().message, /contestou a cobrança/);
+      const order = await row(id);
+      assert.equal(order.status, SHIPPED);
+      assert.equal(order.payment?.chargedBack, true);
+      assert.equal(order.payment?.refundedAt, null);
+    });
+
+    test("devolução aceita e não concluída vira log com o pedido", async () => {
+      const { id, payment } = await paidOrder();
+      shop.mercadoPago.refundsInProcess = true;
+      assert.equal((await advance(id, PAID, CANCELED)).statusCode, 200);
+      assert.equal(payment.status, "approved");
+      const unfinished = () =>
+        logged.filter((line) =>
+          line.includes("a devolução ainda não foi concluída"),
+        );
+      assert.deepEqual(unfinished(), []);
+      await sweepAll(new Date(Date.now() + 2 * MINUTE));
+      assert.equal(unfinished().length, 1);
+      assert.ok(unfinished()[0]?.includes(id));
+      payment.status = "refunded";
+      await sweepAll(new Date(Date.now() + 2 * HOUR));
+      assert.equal(unfinished().length, 1);
     });
 
     test("queda depois da devolução: a varredura termina sozinha", async () => {

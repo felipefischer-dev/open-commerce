@@ -65,7 +65,7 @@ export async function buildServer({ logStream }: ServerOptions = {}) {
             (error) => app.log.error(error, "Falha na varredura de pedidos"),
           ),
           startRepeating(
-            () => OrderEmailsService.flush(),
+            (signal) => OrderEmailsService.flush(new Date(), signal),
             EMAIL_INTERVAL_MS,
             (error) => app.log.error(error, "Falha no envio de e-mails"),
           ),

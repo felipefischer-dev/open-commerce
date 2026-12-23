@@ -1,4 +1,5 @@
-import { OrderEmailKind } from "@open-commerce/shared";
+import { OrderEmailKind, OrderStatus } from "@open-commerce/shared";
+import type { Types } from "mongoose";
 import { env, mailConfig } from "../../infra/env.js";
 import { createMailer } from "../../internal/mailer.js";
 import { type OrderEmail, OrderModel } from "../../models/order.model.js";
@@ -9,6 +10,7 @@ import { renderOrderEmail } from "./order-email-content.js";
 const MAX_ATTEMPTS = 5;
 /** Também é quanto dura a vez de quem está enviando. */
 const RETRY_MS = 5 * 60_000;
+const MAX_AGE_MS = 24 * 60 * 60_000;
 /** E-mails por rodada; o resto fica para a seguinte. */
 const FLUSH_LIMIT = 50;
 
@@ -25,7 +27,12 @@ export function queued(
   if (mailConfig === null) return {};
   return {
     emails: {
-      $each: kinds.map((kind) => ({ kind, attempts: 0, nextAt: now })),
+      $each: kinds.map((kind) => ({
+        kind,
+        queuedAt: now,
+        attempts: 0,
+        nextAt: now,
+      })),
     },
   };
 }
@@ -57,7 +64,10 @@ async function claimNext(now: Date) {
       { returnDocument: "after" },
     ).lean();
     // Outra rodada pegou este: procura o próximo.
-    if (claimed) return { order: claimed, email };
+    if (claimed) {
+      // Falta nos e-mails gravados antes deste campo existir.
+      return { order: claimed, email, queuedAt: due.queuedAt ?? nextAt };
+    }
   }
 }
 
@@ -91,13 +101,41 @@ async function trySend({ order, email }: Claim): Promise<boolean> {
   }
 }
 
-/** Envia o que está na fila e já pode ir. */
-export async function flush(now = new Date()): Promise<void> {
+/** O pedido já passou da situação que o e-mail conta. */
+function isOutdated(kind: OrderEmailKind, status: OrderStatus): boolean {
+  switch (kind) {
+    case OrderEmailKind.RECEIVED:
+      return status !== OrderStatus.AWAITING_PAYMENT;
+    case OrderEmailKind.CANCELED:
+      return false;
+    default:
+      return status === OrderStatus.CANCELED;
+  }
+}
+
+/** Envia o que está na fila e já pode ir. `signal` para antes do próximo. */
+export async function flush(
+  now = new Date(),
+  signal?: AbortSignal,
+): Promise<void> {
   if (mailConfig === null) return;
   for (let count = 0; count < FLUSH_LIMIT; count += 1) {
+    if (signal?.aborted) return;
     const claim = await claimNext(now);
     if (claim === null) return;
-    const { order, email } = claim;
+    const { order, email, queuedAt } = claim;
+    if (isOutdated(email.kind, order.status)) {
+      await dequeue(order._id, email);
+      continue;
+    }
+    // Com o SMTP desligado por um tempo, a fila guarda avisos antigos.
+    if (now.getTime() - queuedAt.getTime() > MAX_AGE_MS) {
+      await dequeue(order._id, email);
+      console.error(
+        `E-mail ${email.kind} do pedido ${order._id} descartado: mais de um dia na fila`,
+      );
+      continue;
+    }
     // Acima do limite, o processo caiu durante a última tentativa.
     const sent = email.attempts <= MAX_ATTEMPTS && (await trySend(claim));
     if (!sent && email.attempts < MAX_ATTEMPTS) continue;
@@ -110,7 +148,10 @@ export async function flush(now = new Date()): Promise<void> {
   }
 }
 
-async function dequeue(orderId: unknown, email: OrderEmail): Promise<void> {
+async function dequeue(
+  orderId: Types.ObjectId,
+  email: Claim["email"],
+): Promise<void> {
   await OrderModel.updateOne(
     { _id: orderId },
     { $pull: { emails: { ...email } } },

@@ -7,7 +7,7 @@ import {
   createCheckoutPage,
 } from "../../internal/mercado-pago/mercado-pago.js";
 import { type Order, OrderModel } from "../../models/order.model.js";
-import { failureReason, httpError } from "../../utils/errors.js";
+import { failureReason, HttpError, httpError } from "../../utils/errors.js";
 import { PaymentsService } from "./payments.service.js";
 
 const TITLE_MAX_LENGTH = 250;
@@ -95,6 +95,13 @@ function orderNotFound() {
   return httpError(404, "Pedido não encontrado");
 }
 
+/** null sem https: o Mercado Pago não consegue avisar a loja. */
+export function toNotificationUrl(storeUrl: string): string | null {
+  return new URL(storeUrl).protocol === "https:"
+    ? `${storeUrl}/webhooks/mercado-pago`
+    : null;
+}
+
 /** Cria a página. Se outra foi gravada antes, vale a que já está no pedido. */
 async function create(order: PayableOrder): Promise<string> {
   if (paymentConfig === null || order.expiresAt === null) {
@@ -107,9 +114,7 @@ async function create(order: PayableOrder): Promise<string> {
     items: toPageItems(order),
     payer: { name: order.customer.name, email: order.customer.email },
     returnUrl: `${storeUrl}/pedido/${order.token}`,
-    notificationUrl: storeUrl.startsWith("https://")
-      ? `${storeUrl}/webhooks/mercado-pago`
-      : null,
+    notificationUrl: toNotificationUrl(storeUrl),
     expiresAt: order.expiresAt,
   });
 
@@ -148,7 +153,23 @@ export async function open(token: string, ip: string): Promise<PaymentPageDto> {
   assertPayable(order);
   if (order.paymentUrl !== null) return { paymentUrl: order.paymentUrl };
   countPageRequest(ip);
-  return { paymentUrl: await create(order) };
+  try {
+    return { paymentUrl: await create(order) };
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.statusCode < 500) throw error;
+    // O motivo fala com a loja, sobre as chaves dela; quem compra não resolve.
+    logFailure(order._id, error);
+    throw httpError(
+      502,
+      "Não deu para abrir o pagamento agora. Tente de novo em instantes.",
+    );
+  }
+}
+
+function logFailure(orderId: Types.ObjectId, error: unknown): void {
+  console.error(
+    `Falha ao criar o pagamento do pedido ${orderId}: ${failureReason(error)}`,
+  );
 }
 
 /**
@@ -166,9 +187,7 @@ export async function tryCreate(
     assertPayable(order);
     return order.paymentUrl ?? (await create(order));
   } catch (error) {
-    console.error(
-      `Falha ao criar o pagamento do pedido ${orderId}: ${failureReason(error)}`,
-    );
+    logFailure(orderId, error);
     return null;
   }
 }

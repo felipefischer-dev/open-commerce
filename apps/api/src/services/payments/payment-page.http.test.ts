@@ -34,6 +34,15 @@ describe("loja sem https e sem e-mails", { concurrency: false }, () => {
     );
   });
 
+  test("o https vale também em maiúsculas", async () => {
+    const { toNotificationUrl } = await import("./payment-page.service.js");
+    assert.equal(
+      toNotificationUrl("HTTPS://loja.example.com"),
+      "HTTPS://loja.example.com/webhooks/mercado-pago",
+    );
+    assert.equal(toNotificationUrl("http://https.example.com"), null);
+  });
+
   test("sem SMTP, nenhum e-mail entra na fila em nenhum caminho", async () => {
     const product = await shop.createProduct();
     const paid = await shop.placeOrder([product]);

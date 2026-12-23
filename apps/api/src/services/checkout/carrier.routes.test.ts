@@ -254,10 +254,12 @@ describe("frete por transportadora", { concurrency: false }, () => {
     shop.melhorEnvio.answer = 500;
     const failed = await order();
     assert.equal(failed.statusCode, 502);
+    // O motivo é para a loja e fica no log.
     assert.equal(
       failed.json().message,
-      "O Melhor Envio não respondeu. Tente de novo em instantes.",
+      "Não deu para calcular o frete agora. Tente de novo ou escolha outra entrega.",
     );
+    assert.match(logged.at(-1) ?? "", /O Melhor Envio não respondeu/);
     assert.equal(await shop.countReservations(product.id), 0);
     const requests = shop.melhorEnvio.requests.length;
     await shop.placeOrder([product]);

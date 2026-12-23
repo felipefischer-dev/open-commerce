@@ -28,6 +28,9 @@ export function createMailer(
     port: config.port,
     secure: config.implicitTls,
     requireTLS: config.requireStartTls,
+    // Na própria máquina, o certificado costuma ser autoassinado e o STARTTLS
+    // oferecido pelo servidor falharia sem proteger nada.
+    ignoreTLS: !config.implicitTls && !config.requireStartTls,
     auth: config.auth
       ? { user: config.auth.user, pass: config.auth.password }
       : undefined,

@@ -328,13 +328,15 @@ function checkTransition(
 }
 
 /**
- * Cancela um pedido pago cujo dinheiro já voltou. `null` quando ele não está
- * mais em uma situação que permita: já cancelado ou já enviado.
+ * Cancela um pedido pago cujo dinheiro já voltou, pela loja ou por contestação
+ * no cartão. `null` quando ele não está mais em uma situação que permita: já
+ * cancelado ou já enviado.
  */
 export async function cancelRefunded(
   orderId: string,
   paymentId: string,
   reason: OrderCancelReason,
+  refunded = true,
 ): Promise<OrderLean | null> {
   const now = new Date();
   const canceled = await OrderModel.findOneAndUpdate(
@@ -348,7 +350,9 @@ export async function cancelRefunded(
       $set: {
         status: OrderStatus.CANCELED,
         cancelReason: reason,
-        "payment.refundedAt": now,
+        ...(refunded
+          ? { "payment.refundedAt": now }
+          : { "payment.chargedBack": true }),
       },
       $push: {
         history: { status: OrderStatus.CANCELED, at: now },
@@ -363,14 +367,26 @@ export async function cancelRefunded(
 
 /** Devolve o dinheiro antes: se for recusado, o pedido fica como está. */
 async function cancelPaid(id: string, from: OrderStatus): Promise<OrderDto> {
-  const paymentId = await PaymentsService.refundOrder(id, from);
-  const canceled = await cancelRefunded(id, paymentId, OrderCancelReason.STORE);
+  const { paymentId, refunded } = await PaymentsService.refundOrder(id, from);
+  const canceled = await cancelRefunded(
+    id,
+    paymentId,
+    OrderCancelReason.STORE,
+    refunded,
+  );
   if (canceled) return toOrder(canceled);
 
   const current = await OrderModel.findOne({ _id: id, ...placed }).lean();
   if (!current) throw orderNotFound();
   // Um clique repetido ou o aviso do Mercado Pago cancelou primeiro.
   if (current.status === OrderStatus.CANCELED) return toOrder(current);
+  if (!refunded) {
+    await PaymentsService.recordChargeback(id, paymentId);
+    throw httpError(
+      409,
+      "O pedido já tinha saído da loja e não foi cancelado. Quem comprou contestou a cobrança no cartão.",
+    );
+  }
   await PaymentsService.recordRefund(id, paymentId);
   throw httpError(
     409,
@@ -455,10 +471,10 @@ export async function markPaid(
           method: payment.method,
           amountCents: payment.amountCents,
           paidAt: now,
+          refundRequestedAt: null,
           refundedAt: null,
           chargedBack: false,
         },
-        nextPaymentCheckAt: null,
       },
       $push: {
         history: { status: OrderStatus.PAID, at: now },

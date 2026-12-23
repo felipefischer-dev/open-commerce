@@ -22,9 +22,10 @@ import type { NotificationInput } from "./payments.schema.js";
 /** Folga para um pagamento feito no último minuto ser confirmado. */
 export const LATE_PAYMENT_MS = 15 * 60_000;
 export const CHECK_INTERVAL_MS = 5 * 60_000;
-const CANCELED_CHECK_INTERVAL_MS = 60 * 60_000;
-/** Até quando um pedido cancelado ainda é consultado, depois de vencer. */
-const CANCELED_CHECK_LIMIT_MS = 24 * 60 * 60_000;
+/** Depois de pago ou cancelado, só falta achar um segundo pagamento ou devolução. */
+const SETTLED_CHECK_INTERVAL_MS = 60 * 60_000;
+/** Até quando consultar, contado do prazo do pedido ou do pedido de devolução. */
+const SETTLED_CHECK_LIMIT_MS = 24 * 60 * 60_000;
 /** Maior que a espera de uma devolução, para não consultar no meio dela. */
 const REFUND_CHECK_DELAY_MS = 60_000;
 const SWEEP_LIMIT = 50;
@@ -52,16 +53,19 @@ function requireConfig(): PaymentConfig {
 
 /**
  * Devolve o pagamento inteiro. Se der errado, o pedido volta a ser consultado
- * logo, e quem chamou recebe o erro para também poder repetir.
+ * logo, e quem chamou recebe o erro para também poder repetir. Falso quando o
+ * dinheiro já tinha saído da loja por contestação no cartão.
  */
-async function refund(orderId: string, paymentId: string): Promise<void> {
+async function refund(orderId: string, paymentId: string): Promise<boolean> {
   const config = requireConfig();
   try {
     await refundPayment(config, paymentId, `refund-${paymentId}`);
+    return true;
   } catch (error) {
     // A resposta pode ter se perdido com a devolução já feita.
     const current = await readPayment(config, paymentId).catch(() => null);
-    if (current?.status === GatewayPaymentStatus.REFUNDED) return;
+    if (current?.status === GatewayPaymentStatus.REFUNDED) return true;
+    if (current?.status === GatewayPaymentStatus.CHARGED_BACK) return false;
     await OrderModel.updateOne(
       { _id: orderId },
       { $set: { nextPaymentCheckAt: new Date() } },
@@ -75,7 +79,7 @@ async function refund(orderId: string, paymentId: string): Promise<void> {
  * O e-mail entra na mesma escrita, então avisos repetidos mandam um só.
  */
 async function recordOnCanceled(
-  orderId: Types.ObjectId,
+  { _id: orderId, payment: recorded }: DecisionOrder,
   payment: GatewayPayment,
 ): Promise<void> {
   const now = new Date();
@@ -94,13 +98,25 @@ async function recordOnCanceled(
           id: payment.id,
           method: payment.method,
           amountCents: payment.amountCents,
-          paidAt: now,
+          paidAt: recorded?.paidAt ?? now,
+          refundRequestedAt: recorded?.refundRequestedAt ?? null,
           refundedAt: now,
-          chargedBack: false,
+          chargedBack: recorded?.chargedBack ?? false,
         },
       },
       $push: OrderEmailsService.queued(now, OrderEmailKind.CANCELED),
     },
+  );
+}
+
+/** Só anota a contestação; a situação do pedido não muda. */
+export async function recordChargeback(
+  orderId: string,
+  paymentId: string,
+): Promise<void> {
+  await OrderModel.updateOne(
+    { _id: orderId, "payment.id": paymentId },
+    { $set: { "payment.chargedBack": true } },
   );
 }
 
@@ -141,8 +157,8 @@ async function applyApproved(
   }
   // Daqui em diante nada desfaz a decisão: o pedido cancelado não reabre, e o
   // pagamento que vale para um pedido pago não troca.
-  await refund(orderId, payment.id);
-  if (canceled) await recordOnCanceled(order._id, payment);
+  const refunded = await refund(orderId, payment.id);
+  if (refunded && canceled) await recordOnCanceled(order, payment);
   return true;
 }
 
@@ -155,7 +171,7 @@ async function applyRefunded(
   if (recorded === null) {
     // A API devolveu e caiu antes de anotar.
     if (order.status === OrderStatus.CANCELED) {
-      await recordOnCanceled(order._id, payment);
+      await recordOnCanceled(order, payment);
     }
     return true;
   }
@@ -187,10 +203,7 @@ async function decide(
     case GatewayPaymentStatus.REFUNDED:
       return applyRefunded(order, payment);
     case GatewayPaymentStatus.CHARGED_BACK:
-      await OrderModel.updateOne(
-        { _id: order._id, "payment.id": payment.id },
-        { $set: { "payment.chargedBack": true } },
-      );
+      await recordChargeback(String(order._id), payment.id);
       return true;
     default:
       // Pendente ou recusado: um pedido pago nunca volta atrás.
@@ -239,11 +252,14 @@ export async function handleNotification(
   if (payment) await applyPayment(payment);
 }
 
-/** Devolve o dinheiro de um pedido pago e diz qual pagamento voltou. */
+/**
+ * Devolve o dinheiro de um pedido pago e diz qual pagamento voltou. `refunded`
+ * é falso quando a contestação no cartão já tinha levado o dinheiro.
+ */
 export async function refundOrder(
   orderId: string,
   status: OrderStatus,
-): Promise<string> {
+): Promise<{ paymentId: string; refunded: boolean }> {
   requireConfig();
   const order = await OrderModel.findOne({ _id: orderId, status, ...placed })
     .select("payment")
@@ -260,22 +276,29 @@ export async function refundOrder(
       "Este pedido não tem um pagamento do Mercado Pago para devolver.",
     );
   }
-  // Se o processo cair depois da devolução, a varredura termina o cancelamento.
+  const paymentId = order.payment.id;
+  // Se o processo cair ou a resposta se perder, a varredura termina o
+  // cancelamento quando a devolução aparecer.
+  const now = Date.now();
   await OrderModel.updateOne(
-    { _id: orderId },
+    { _id: orderId, "payment.id": paymentId },
     {
       $set: {
-        nextPaymentCheckAt: new Date(Date.now() + REFUND_CHECK_DELAY_MS),
+        "payment.refundRequestedAt": new Date(now),
+        nextPaymentCheckAt: new Date(now + REFUND_CHECK_DELAY_MS),
       },
     },
   );
-  await refund(orderId, order.payment.id);
-  return order.payment.id;
+  return { paymentId, refunded: await refund(orderId, paymentId) };
 }
 
 /** Quando consultar de novo, depois de uma consulta que deu certo. */
 function nextCheck(
-  { status, expiresAt }: Pick<Order, "status" | "expiresAt">,
+  {
+    status,
+    expiresAt,
+    payment,
+  }: Pick<Order, "status" | "expiresAt" | "payment">,
   now: Date,
 ): Date | null {
   const time = now.getTime();
@@ -286,23 +309,32 @@ function nextCheck(
     const last = expiry + LATE_PAYMENT_MS;
     return new Date(time < last ? Math.min(regular, last) : regular);
   }
-  if (status === OrderStatus.CANCELED) {
-    const end = expiry + CANCELED_CHECK_LIMIT_MS;
-    return time < end
-      ? new Date(Math.min(time + CANCELED_CHECK_INTERVAL_MS, end))
-      : null;
-  }
-  return null;
+  // A página aceita outro pagamento até o prazo, mesmo com o pedido já pago.
+  const requested = payment?.refundRequestedAt?.getTime() ?? 0;
+  const end = Math.max(expiry, requested) + SETTLED_CHECK_LIMIT_MS;
+  return time < end
+    ? new Date(Math.min(time + SETTLED_CHECK_INTERVAL_MS, end))
+    : null;
 }
 
 async function checkOrder(
   config: PaymentConfig,
-  orderId: Types.ObjectId,
-  dueAt: Date | null,
+  due: Pick<Order, "nextPaymentCheckAt" | "payment"> & { _id: Types.ObjectId },
   now: Date,
 ): Promise<void> {
+  const { _id: orderId, nextPaymentCheckAt: dueAt, payment: before } = due;
   const failures: unknown[] = [];
   for (const payment of await findPayments(config, String(orderId))) {
+    // Pelo que estava gravado antes: a devolução feita agora ainda não aparece.
+    if (
+      before?.id === payment.id &&
+      before.refundedAt &&
+      payment.status === GatewayPaymentStatus.APPROVED
+    ) {
+      console.error(
+        `Pedido ${orderId}: a devolução ainda não foi concluída no Mercado Pago.`,
+      );
+    }
     try {
       await applyPayment(payment);
     } catch (error) {
@@ -313,11 +345,11 @@ async function checkOrder(
   if (failures.length > 0) throw failures[0];
 
   const order = await OrderModel.findById(orderId)
-    .select("status expiresAt")
+    .select("status expiresAt payment")
     .lean();
   if (!order) return;
   await OrderModel.updateOne(
-    // Quem mudou o pedido no meio já marcou, ou dispensou, a próxima consulta.
+    // Se alguém mudou o pedido ou marcou outra consulta no meio, vale a marcada.
     { _id: orderId, status: order.status, nextPaymentCheckAt: dueAt },
     {
       $set: {
@@ -338,32 +370,29 @@ export async function sweep(now = new Date()): Promise<void> {
   })
     .sort({ nextPaymentCheckAt: 1 })
     .limit(SWEEP_LIMIT)
-    .select("nextPaymentCheckAt")
+    .select("nextPaymentCheckAt payment")
     .lean();
 
   for (let start = 0; start < due.length; start += SWEEP_PARALLEL) {
     await Promise.all(
-      due
-        .slice(start, start + SWEEP_PARALLEL)
-        .map(async ({ _id, nextPaymentCheckAt }) => {
-          try {
-            await checkOrder(config, _id, nextPaymentCheckAt, now);
-          } catch (error) {
-            console.error(
-              `Falha ao consultar o pagamento do pedido ${_id}: ${failureReason(error)}`,
-            );
-            await OrderModel.updateOne(
-              { _id },
-              {
-                $set: {
-                  nextPaymentCheckAt: new Date(
-                    now.getTime() + CHECK_INTERVAL_MS,
-                  ),
-                },
+      due.slice(start, start + SWEEP_PARALLEL).map(async (order) => {
+        const { _id } = order;
+        try {
+          await checkOrder(config, order, now);
+        } catch (error) {
+          console.error(
+            `Falha ao consultar o pagamento do pedido ${_id}: ${failureReason(error)}`,
+          );
+          await OrderModel.updateOne(
+            { _id },
+            {
+              $set: {
+                nextPaymentCheckAt: new Date(now.getTime() + CHECK_INTERVAL_MS),
               },
-            );
-          }
-        }),
+            },
+          );
+        }
+      }),
     );
   }
 }

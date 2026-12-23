@@ -129,6 +129,13 @@ export class OrderPayment {
   @prop({ type: () => Date, required: true })
   public paidAt!: Date;
 
+  /**
+   * Quando a loja pediu a devolução para cancelar. O pedido pode ser aceito
+   * depois de a resposta se perder, então vale continuar consultando.
+   */
+  @prop({ type: () => Date, default: null })
+  public refundRequestedAt!: Date | null;
+
   @prop({ type: () => Date, default: null })
   public refundedAt!: Date | null;
 
@@ -141,6 +148,10 @@ export class OrderPayment {
 export class OrderEmail {
   @prop({ type: () => String, required: true, enum: OrderEmailKind })
   public kind!: OrderEmailKind;
+
+  /** Um aviso velho confunde mais do que ajuda. */
+  @prop({ type: () => Date, required: true })
+  public queuedAt!: Date;
 
   @prop({ type: () => Number, required: true })
   public attempts!: number;

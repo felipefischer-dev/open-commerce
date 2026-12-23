@@ -249,10 +249,15 @@ async function listCarrierOptions(
   } catch (error) {
     return {
       options: [],
+      // O motivo, que fala com a loja, já foi para o log. O limite por endereço
+      // é o único recado para quem compra.
       error:
-        error instanceof HttpError
+        error instanceof HttpError && error.statusCode === 429
           ? error
-          : httpError(502, "Não deu para calcular o frete. Tente de novo."),
+          : httpError(
+              502,
+              "Não deu para calcular o frete agora. Tente de novo ou escolha outra entrega.",
+            ),
     };
   }
 }

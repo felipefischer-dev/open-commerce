@@ -54,6 +54,20 @@ describe("envio por SMTP", { concurrency: false }, () => {
     assert.doesNotMatch(smtp.commands.join("\n"), /AUTH|MAIL/);
   });
 
+  test("na própria máquina, não tenta o STARTTLS oferecido", async () => {
+    smtp.offerStartTls = true;
+    await mailer()(message);
+    assert.equal(smtp.emails.length, 1);
+    assert.doesNotMatch(smtp.commands.join("\n"), /STARTTLS/i);
+  });
+
+  test("fora dela, usa o STARTTLS oferecido", async () => {
+    smtp.offerStartTls = true;
+    await assert.rejects(mailer({ requireStartTls: true })(message));
+    assert.match(smtp.commands.join("\n"), /STARTTLS/i);
+    assert.deepEqual(smtp.emails, []);
+  });
+
   test("um endereço com vírgula não vira dois destinatários", async () => {
     const to = "ana@example.com, outro@example.com";
     await assert.rejects(mailer()({ ...message, to }));

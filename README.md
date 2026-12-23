@@ -78,8 +78,10 @@ Preencha as quatro ou nenhuma. Com só uma parte, a API não inicia e avisa o qu
 
 ## Pagamento, frete e e-mails
 
-Os três são opcionais e independentes. Preencha as variáveis no `.env` e reinicie a API. Com só
-uma parte de um grupo, a API não inicia e avisa o que falta.
+Os três são opcionais e independentes. Preencha as variáveis no `.env` e reinicie a API. Com
+Docker, aplique com `docker compose up -d`: o `docker compose restart` mantém os valores antigos.
+Na VPS, use o comando completo de [deploy/README.md](deploy/README.md), que mantém as versões em
+produção. Com só uma parte de um grupo, a API não inicia e avisa o que falta.
 
 | Sem configurar | O que acontece                                                       |
 | -------------- | -------------------------------------------------------------------- |
@@ -100,6 +102,9 @@ Na configuração de webhooks da aplicação, informe a URL `https://<loja>/webh
 marque o evento **Pagamentos**. O nginx precisa levar esse caminho até a API, como em
 [deploy/nginx/loja.conf.example](deploy/nginx/loja.conf.example). Se um aviso se perder, a API
 consulta os pagamentos sozinha a cada poucos minutos.
+
+Sem https, nenhum aviso chega. A loja ainda encontra os pagamentos sozinha, mas uma devolução ou
+contestação feita direto no Mercado Pago só é percebida no primeiro dia depois do pedido.
 
 O pedido espera o pagamento por uma hora. Boleto e pagamento em lotérica ficam de fora, porque
 levam dias. Ao cancelar um pedido pago pelo painel, o dinheiro é devolvido antes.

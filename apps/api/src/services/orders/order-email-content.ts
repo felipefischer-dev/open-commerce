@@ -2,7 +2,6 @@ import {
   formatCents,
   OrderCancelReason,
   OrderEmailKind,
-  OrderStatus,
 } from "@open-commerce/shared";
 import { toSingleLine } from "../../internal/mailer.js";
 import type { Order } from "../../models/order.model.js";
@@ -16,7 +15,6 @@ export interface OrderEmailContent {
 export type EmailOrder = Pick<
   Order,
   | "number"
-  | "status"
   | "cancelReason"
   | "expiresAt"
   | "items"
@@ -88,23 +86,19 @@ function toMessage(
   const name = `Pedido nº ${order.number}`;
   const follow = { label: "Acompanhar o pedido", url: links.order };
   switch (kind) {
-    case OrderEmailKind.RECEIVED: {
-      const awaiting =
-        order.status === OrderStatus.AWAITING_PAYMENT &&
-        order.expiresAt !== null;
+    case OrderEmailKind.RECEIVED:
       return {
         subject: `${name} recebido`,
         paragraphs: [
           "Recebemos o seu pedido.",
-          ...(awaiting && order.expiresAt
+          ...(order.expiresAt
             ? [
                 `Os itens ficam reservados até ${time.format(order.expiresAt)}, no horário de Brasília. Pague até lá para confirmar.`,
               ]
             : []),
         ],
-        link: awaiting ? { ...follow, label: "Pagar e acompanhar" } : follow,
+        link: { ...follow, label: "Pagar e acompanhar" },
       };
-    }
     case OrderEmailKind.PAID:
       return {
         subject: `${name}: pagamento confirmado`,

@@ -45,6 +45,8 @@ export interface FakeMercadoPago {
   payments: Map<string, FakePayment>;
   /** Devoluções feitas de verdade, por chave de idempotência. */
   refunds: Map<string, string>;
+  /** Aceita a devolução sem concluir: o pagamento continua aprovado. */
+  refundsInProcess: boolean;
   /** Alguém paga um pedido. */
   pay(
     reference: string,
@@ -94,6 +96,9 @@ export async function startFakeMercadoPago(): Promise<FakeMercadoPago> {
         return { status: 400, body: { message: "não pode ser devolvido" } };
       }
       refunds.set(key, id);
+      if (fake.refundsInProcess) {
+        return { status: 201, body: { id: 1, status: "in_process" } };
+      }
       payment.status = "refunded";
       payment.transaction_amount_refunded = payment.transaction_amount;
     }
@@ -170,7 +175,7 @@ export async function startFakeMercadoPago(): Promise<FakeMercadoPago> {
     throw new Error("O Mercado Pago de teste não abriu uma porta");
   }
 
-  return {
+  const fake: FakeMercadoPago = {
     url: `http://127.0.0.1:${address.port}`,
     requests,
     reply(reply) {
@@ -178,6 +183,7 @@ export async function startFakeMercadoPago(): Promise<FakeMercadoPago> {
     },
     payments,
     refunds,
+    refundsInProcess: false,
     pay(reference, cents, changes = {}) {
       lastPayment += 1;
       const payment: FakePayment = {
@@ -200,6 +206,7 @@ export async function startFakeMercadoPago(): Promise<FakeMercadoPago> {
     reset() {
       next = null;
       interceptor = null;
+      fake.refundsInProcess = false;
       requests.length = 0;
       payments.clear();
       refunds.clear();
@@ -209,4 +216,5 @@ export async function startFakeMercadoPago(): Promise<FakeMercadoPago> {
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };
+  return fake;
 }

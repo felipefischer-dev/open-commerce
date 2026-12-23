@@ -17,6 +17,10 @@ export interface FakeSmtp {
   commands: string[];
   /** Recusa o destinatário. */
   refuse: boolean;
+  /** Anuncia o STARTTLS, que depois falha como um certificado não aceito. */
+  offerStartTls: boolean;
+  /** Chamado a cada e-mail aceito. */
+  onEmail: (() => void) | null;
   reset(): void;
   stop(): Promise<void>;
 }
@@ -101,6 +105,7 @@ export async function startFakeSmtp(): Promise<FakeSmtp> {
         if (inData) {
           inData = false;
           fake.emails.push(parseEmail(to, line));
+          fake.onEmail?.();
           socket.write("250 aceito\r\n");
           continue;
         }
@@ -112,6 +117,8 @@ export async function startFakeSmtp(): Promise<FakeSmtp> {
         } else if (command === "DATA") {
           inData = true;
           socket.write("354 pode mandar\r\n");
+        } else if (command === "EHLO" && fake.offerStartTls) {
+          socket.write("250-teste\r\n250 STARTTLS\r\n");
         } else if (command === "STAR") {
           socket.write("502 sem TLS\r\n");
         } else if (command === "QUIT") {
@@ -138,10 +145,14 @@ export async function startFakeSmtp(): Promise<FakeSmtp> {
     emails: [],
     commands: [],
     refuse: false,
+    offerStartTls: false,
+    onEmail: null,
     reset() {
       fake.emails.length = 0;
       fake.commands.length = 0;
       fake.refuse = false;
+      fake.offerStartTls = false;
+      fake.onEmail = null;
     },
     async stop() {
       for (const socket of sockets) socket.destroy();

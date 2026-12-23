@@ -28,7 +28,7 @@ describe("e-mails do pedido", { concurrency: false }, () => {
   let shop: Shop;
   let product: ProductDto;
   let tierId: string;
-  let flush: (now?: Date) => Promise<void>;
+  let flush: (now?: Date, signal?: AbortSignal) => Promise<void>;
   let logged: string[] = [];
   let consoleError: ReturnType<typeof silenceConsole>;
 
@@ -205,7 +205,7 @@ describe("e-mails do pedido", { concurrency: false }, () => {
     const { id } = await shop.placeOrder([product]);
     await pay(id);
     const sent = await deliver();
-    assert.equal(sent.length, 2);
+    assert.equal(sent.length, 1);
     assert.ok(sent.every(({ to }) => to !== SHOP_EMAIL && to !== ""));
     assert.deepEqual((await row(id)).emails, []);
   });
@@ -218,8 +218,9 @@ describe("e-mails do pedido", { concurrency: false }, () => {
       customer: { ...customer, name: `Ana\r\nBcc: x@example.com ${attack}` },
       note: `Linha 1\n${attack}`,
     });
+    const sent = [...(await deliver())];
     await pay(id);
-    const sent = await deliver();
+    sent.push(...(await deliver()));
     assert.equal(sent.length, 3);
     for (const { html, raw } of sent) {
       assert.ok(!html.includes("<img"), html);
@@ -279,6 +280,74 @@ describe("e-mails do pedido", { concurrency: false }, () => {
     await write(id, { "emails.0.attempts": 5 });
     assert.deepEqual(await deliver(), []);
     assert.deepEqual((await row(id)).emails, []);
+  });
+
+  test("não manda o que o pedido já desmentiu", async () => {
+    const queue = (...kinds: OrderEmailKind[]) => {
+      const at = new Date();
+      return kinds.map((kind) => ({
+        kind,
+        queuedAt: at,
+        attempts: 1,
+        nextAt: at,
+      }));
+    };
+    const { id } = await shop.placeOrder([product]);
+    const { RECEIVED, PAID, NEW_ORDER, READY, SHIPPED } = OrderEmailKind;
+    await write(id, {
+      status: CANCELED,
+      cancelReason: OrderCancelReason.STORE,
+      emails: queue(
+        RECEIVED,
+        PAID,
+        NEW_ORDER,
+        READY,
+        SHIPPED,
+        OrderEmailKind.CANCELED,
+      ),
+    });
+    const sent = await deliver();
+    assert.deepEqual(
+      sent.map(({ subject }) => subject),
+      ["Pedido nº 1001 cancelado"],
+    );
+    assert.deepEqual((await row(id)).emails, []);
+
+    // "Pague até lá" não faz sentido depois de pago.
+    await write(id, { status: OrderStatus.PAID, emails: queue(RECEIVED) });
+    assert.deepEqual(await deliver(), []);
+    assert.deepEqual((await row(id)).emails, []);
+  });
+
+  test("o que passou de um dia na fila sai sem ser enviado", async () => {
+    const { id } = await shop.placeOrder([product]);
+    const [email] = (await row(id)).emails;
+    assert.ok(email);
+    const day = 24 * 60 * MINUTE;
+    // Mesmo com uma tentativa recente.
+    await write(id, {
+      "emails.0.queuedAt": new Date(Date.now() - day - MINUTE),
+    });
+    assert.deepEqual(await deliver(), []);
+    assert.deepEqual((await row(id)).emails, []);
+    assert.ok(logged.at(-1)?.includes(id));
+    assert.doesNotMatch(logged.join("\n"), /example\.com/);
+
+    await write(id, {
+      emails: [{ ...email, queuedAt: new Date(Date.now() - day + MINUTE) }],
+    });
+    assert.equal((await deliver()).length, 1);
+  });
+
+  test("ao desligar, termina o e-mail atual e não pega outro", async () => {
+    for (let i = 0; i < 3; i += 1) await shop.placeOrder([product]);
+    const stopping = new AbortController();
+    shop.smtp.onEmail = () => stopping.abort();
+    await flush(new Date(), stopping.signal);
+    assert.equal(shop.smtp.emails.length, 1);
+    const { OrderModel } = await import("../../models/order.model.js");
+    const left = await OrderModel.find({ "emails.attempts": 0 }).lean();
+    assert.equal(left.length, 2);
   });
 
   test("envios ao mesmo tempo não repetem nenhum", async () => {
