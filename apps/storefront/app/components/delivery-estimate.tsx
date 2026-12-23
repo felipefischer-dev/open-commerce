@@ -167,7 +167,11 @@ export function ProductDelivery({
   const result = useQuote(input);
   return (
     <section aria-label="Entrega" className="mt-6">
-      <PostalCodeForm onReady={() => setAsked(true)} onRepeat={result.retry} />
+      <PostalCodeForm
+        current={asked}
+        onReady={() => setAsked(true)}
+        onRepeat={result.retry}
+      />
       {input ? <DeliveryOptions result={result} message={message} /> : null}
     </section>
   );

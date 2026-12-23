@@ -594,12 +594,14 @@ for (const theme of Object.values(StoreTheme)) {
       );
     });
 
-    test("item já ajustado não bloqueia quando a conferência falha", () => {
+    test("item já ajustado não bloqueia, com ou sem a nova conferência", () => {
       const quote = quoteOf([few]);
-      const at = (quantity: number) =>
-        words(summary([{ ...few, quantity }], { quote, error: "Caiu." }));
-      assert.doesNotMatch(at(3), /item com problema/);
-      assert.match(at(4), /item com problema/);
+      for (const state of [{ error: "Caiu." }, { loading: true }]) {
+        const at = (quantity: number) =>
+          words(summary([{ ...few, quantity }], { quote, ...state }));
+        assert.doesNotMatch(at(3), /item com problema/);
+        assert.match(at(4), /item com problema/);
+      }
     });
 
     test("só com entrega combinada, não promete o total antes de pagar", () => {
@@ -620,7 +622,10 @@ for (const theme of Object.values(StoreTheme)) {
         );
       assert.match(text([arranged]), /combinada e paga à parte/);
       assert.doesNotMatch(text([arranged]), /vê o total antes de pagar/);
-      assert.match(text([arranged, pickup]), /vê o total antes de pagar/);
+      for (const options of [[], [arranged, pickup]]) {
+        assert.match(text(options), /Você escolhe a entrega antes de pagar\./);
+        assert.doesNotMatch(text(options), /vê o total/);
+      }
     });
 
     test("no carrinho, pagamento e frete seguem o orçamento, e não a raiz", () => {

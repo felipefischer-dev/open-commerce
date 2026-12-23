@@ -128,7 +128,7 @@ function Checkout({
             ? "Atualizando os valores…"
             : delivery && isAllArranged(delivery)
               ? "A entrega é combinada e paga à parte, direto com a loja."
-              : "Você escolhe a entrega e vê o total antes de pagar."}
+              : "Você escolhe a entrega antes de pagar."}
       </p>
       {blocked ? (
         <p id="problema" className="mt-3 font-semibold">
@@ -190,7 +190,7 @@ function Loaded({
   cart: readonly CartItem[];
   result: LoadedQuote;
 }) {
-  const { quote, error, retry } = result;
+  const { quote, retry } = result;
   const known = new Map(quote.items.map((item) => [item.variantId, item]));
   const message = cartMessage(cart, known);
   if (!quote.enabled) {
@@ -199,12 +199,8 @@ function Loaded({
   const blocked = cart.some(({ variantId, quantity }) => {
     const item = known.get(variantId);
     if (!item || item.status === CartItemStatus.OK) return false;
-    // Já ajustado, e a conferência falhou: não há problema à vista para resolver.
-    return !(
-      error &&
-      item.maxQuantity !== null &&
-      quantity <= item.maxQuantity
-    );
+    // Já ajustado: não há problema à vista, mesmo sem a nova conferência.
+    return item.maxQuantity === null || quantity > item.maxQuantity;
   });
   return (
     <>

@@ -32,9 +32,12 @@ const NO_CITY = "Informe a cidade e o estado.";
 
 /** Guarda o destino. Se a busca do CEP falhar, a pessoa informa a cidade. */
 export function PostalCodeForm({
+  current = true,
   onReady,
   onRepeat,
 }: {
+  /** A entrega para o CEP guardado já está na tela: repetir é corrigir. */
+  current?: boolean;
   onReady?: () => void;
   /** O destino pedido é o que já valia: só um novo cálculo muda algo. */
   onRepeat?: () => void;
@@ -141,7 +144,7 @@ export function PostalCodeForm({
     }
     if (
       destination?.postalCode === postalCode &&
-      typedCityCode.read() !== postalCode
+      !(current && typedCityCode.read() === postalCode)
     ) {
       setTyped(null);
       setError(null);
