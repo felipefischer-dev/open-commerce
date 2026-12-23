@@ -52,20 +52,18 @@ const THEMES = Object.values(StoreTheme);
 
 /** Menor contraste aceito de cada par, em qualquer combinação. */
 function pairs(palette: StorePalette): [string, string, number][] {
-  const { background, card, surface, brand, brandForeground } = palette;
+  const { background, surface, brand, brandForeground } = palette;
   return [
-    ...[background, card, surface].flatMap(
-      (back): [string, string, number][] => [
-        [palette.foreground, back, 4.5],
-        [palette.mutedForeground, back, 4.5],
-      ],
-    ),
+    ...[background, surface].flatMap((back): [string, string, number][] => [
+      [palette.foreground, back, 4.5],
+      [palette.mutedForeground, back, 4.5],
+    ]),
     [brandForeground, brand, 4.5],
     [palette.primaryForeground, palette.primary, 4.5],
     [palette.primaryForeground, palette.primaryHover, 4.5],
-    [palette.destructive, background, 4.5],
     [palette.success, background, 4.5],
     [palette.primaryBorder, background, 3],
+    [palette.primaryBorder, surface, 3],
     [palette.input, background, 3],
     [palette.ring, background, 3],
     [palette.ring, surface, 3],
@@ -88,6 +86,27 @@ describe("paleta da loja", () => {
       }
     }
   }
+
+  test("a borda aparece no fundo e no painel em qualquer combinação", () => {
+    const channel = ["00", "80", "ff"];
+    const colors = channel.flatMap((r) =>
+      channel.flatMap((g) => channel.map((b) => `#${r}${g}${b}`)),
+    );
+    const check = (primary: string, background: string) => {
+      const { ring, surface } = storePalette(StoreTheme.SHOWCASE, {
+        primary,
+        background,
+      });
+      for (const back of [background, surface]) {
+        const ratio = contrastRatio(ring, back);
+        assert.ok(ratio >= 3, `${primary} em ${background}: ${ratio}`);
+      }
+    };
+    check("#310d54", "#2a48d8");
+    for (const background of colors) {
+      for (const primary of colors) check(primary, background);
+    }
+  });
 
   test("no Rótulo o botão usa a cor do texto, não a da marca", () => {
     const colors = STORE_THEME_COLORS[StoreTheme.LABEL];

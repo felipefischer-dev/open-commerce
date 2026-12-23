@@ -80,7 +80,6 @@
     --headline-scale: 1;
     /* Conta a partir do contêiner da página: 100vw incluiria a barra de rolagem. */
     --gutter: max(var(--side), calc(50cqw - 45rem + var(--side)));
-    scroll-behavior: smooth;
 
     @variant lg {
       --side: 2.5rem;
@@ -91,7 +90,6 @@
   html[data-theme="workbench"] {
     --side: 1.125rem;
     --section: 4rem;
-    font-optical-sizing: auto;
 
     @variant lg {
       --side: 3.5rem;
@@ -139,12 +137,6 @@
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 3px;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    html {
-      scroll-behavior: auto;
-    }
   }
 }
 
@@ -196,16 +188,31 @@
   }
 }
 
+/*
+ * Letra que cabe na coluna: --word é a largura da maior palavra, em em, e vem de
+ * FitText. Só no menor tamanho uma palavra pode se partir.
+ */
+@utility sized {
+  font-size: max(
+    var(--size-min),
+    min(var(--size), var(--column, 100cqw) / var(--word, 1))
+  );
+}
+
 /* Frase de abertura: o degrau vem de headlineSize. */
 @utility headline {
-  font-size: calc(var(--headline) * var(--headline-scale));
+  --size: calc(var(--headline) * var(--headline-scale));
+  --size-min: 1.9375rem;
+  @apply sized;
   line-height: 1.05;
 
   @variant workbench {
+    --size-min: 1.8125rem;
     line-height: 1.14;
   }
 
   @variant label {
+    --size-min: 2.875rem;
     line-height: 0.88;
   }
 }
@@ -306,39 +313,43 @@
 }
 
 @utility title-section {
-  @apply display;
-  font-size: 1.6875rem;
+  @apply display sized;
+  --size-min: 1.375rem;
+  --size: 1.6875rem;
 
   @variant label {
-    font-size: 3.875rem;
+    --size-min: 2.25rem;
+    --size: 3.875rem;
   }
 
   @variant lg {
-    font-size: 2.125rem;
+    --size: 2.125rem;
     @variant workbench {
-      font-size: 2rem;
+      --size: 2rem;
     }
     @variant label {
-      font-size: 5.75rem;
+      --size: 5.75rem;
     }
   }
 }
 
 @utility title-product {
-  @apply display;
-  font-size: 1.75rem;
+  @apply display sized;
+  --size-min: 1.375rem;
+  --size: 1.75rem;
 
   @variant label {
-    font-size: 3rem;
+    --size-min: 2rem;
+    --size: 3rem;
   }
 
   @variant lg {
-    font-size: 2.125rem;
+    --size: 2.125rem;
     @variant workbench {
-      font-size: 2.25rem;
+      --size: 2.25rem;
     }
     @variant label {
-      font-size: 4rem;
+      --size: 4rem;
     }
   }
 }
@@ -355,27 +366,30 @@
 }
 
 @utility card-name {
+  @apply sized;
   font-family: var(--font-display);
-  font-size: 1rem;
+  --size-min: 0.9375rem;
+  --size: 1rem;
   font-weight: 500;
   line-height: 1.4;
 
   @variant workbench {
-    font-size: 1.0625rem;
+    --size: 1.0625rem;
     line-height: 1.3;
   }
   @variant label {
-    font-size: 1.875rem;
+    --size-min: 1.375rem;
+    --size: 1.875rem;
     font-weight: 800;
     line-height: 1;
   }
 
   @variant lg {
     @variant workbench {
-      font-size: 1.25rem;
+      --size: 1.25rem;
     }
     @variant label {
-      font-size: 2.375rem;
+      --size: 2.375rem;
     }
   }
 }

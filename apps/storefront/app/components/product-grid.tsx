@@ -20,7 +20,8 @@ interface Cell {
 interface CellLayout {
   className: string;
   photoClassName: string;
-  slotRatio: number;
+  /** Largura dividida pela altura, no celular e no computador. */
+  ratios: [phone: number, desktop: number];
 }
 
 interface GridLayout {
@@ -49,7 +50,10 @@ const SHOWCASE: GridLayout = {
         alone || shape === "wide" ? "aspect-square" : "aspect-4/5",
         square ? "md:aspect-square" : "md:aspect-4/5",
       ),
-      slotRatio: square ? 1 : 0.8,
+      ratios: [
+        alone && panorama ? 1.5 : alone || shape === "wide" ? 1 : 0.8,
+        square ? 1 : 0.8,
+      ],
     };
   },
 };
@@ -65,11 +69,11 @@ const WORKBENCH: GridLayout = {
   max: 3,
   list: "gap-x-4 gap-y-9 md:grid-cols-12 md:gap-x-7 md:gap-y-14",
   cell: ({ size, alone }, shape) => {
-    const [photoClassName, slotRatio] = WORKBENCH_PHOTO[shape];
+    const [photoClassName, ratio] = WORKBENCH_PHOTO[shape];
     return {
       className: cn(TWELFTHS[size], alone && "max-md:col-span-2"),
       photoClassName,
-      slotRatio,
+      ratios: [ratio, ratio],
     };
   },
 };
@@ -78,29 +82,47 @@ const WORKBENCH: GridLayout = {
 const LABEL: GridLayout = {
   max: 3,
   list: "gap-x-3 gap-y-8 md:grid-cols-10 md:gap-x-5 md:gap-y-14",
-  cell: ({ size, index, row, alone, last }) => {
-    const wide = row % 2 === 0 ? index === 0 : index === size - 1;
+  cell: ({ size, index, row, alone, last }, shape) => {
+    // Uma foto em pé sozinha não ganha o espaço largo: ficaria em bandeja.
+    const wide =
+      size === 1 ? shape !== "tall" : index === (row % 2 === 0 ? 0 : size - 1);
     const opens = row === 0 && index === 0;
     return {
       className: cn(
         size === 3 && (wide ? "md:col-span-4" : "md:col-span-3"),
         size === 2 && (wide ? "md:col-span-6" : "md:col-span-4"),
-        size === 1 && "md:col-span-7",
+        size === 1 && (wide ? "md:col-span-7" : "md:col-span-4"),
         alone && "max-md:col-span-2",
       ),
       photoClassName: cn(
-        "h-60",
-        // Linha de dois é mais larga: cresce junto, para não achatar a foto.
-        size === 2 ? "md:h-104 lg:h-136" : "md:h-88 lg:h-[29.375rem]",
-        alone && "h-80",
+        alone ? "aspect-square" : "aspect-4/5",
+        // A linha toda tem a mesma altura, na proporção da página: a mais
+        // estreita ainda mostra mais da metade de uma foto 3:2.
+        "md:aspect-auto md:h-(--photo-h)",
+        size === 3
+          ? "[--photo-h:min(33cqw,28.125rem)]"
+          : "[--photo-h:min(42.5cqw,34rem)]",
         opens &&
           (alone ? "max-md:rounded-tr-[7rem]" : "max-md:rounded-tr-[4.5rem]"),
-        last && !opens && "max-md:rounded-br-[4.5rem]",
+        // Sem foto, o nome sobe para fugir do canto redondo.
+        last && !opens && "max-md:justify-start max-md:rounded-br-[4.5rem]",
         index === 0 && "md:rounded-tr-[8.75rem]",
-        index === size - 1 && size > 1 && "md:rounded-br-[8.75rem]",
+        index === size - 1 &&
+          size > 1 &&
+          "md:justify-start md:rounded-br-[8.75rem]",
       ),
-      slotRatio:
-        size === 1 ? 1.6 : size === 2 && wide ? 1.25 : wide ? 0.97 : 0.8,
+      ratios: [
+        alone ? 1 : 0.8,
+        size === 3
+          ? wide
+            ? 1.08
+            : 0.79
+          : wide
+            ? size === 1
+              ? 1.5
+              : 1.25
+            : 0.83,
+      ],
     };
   },
 };
@@ -111,12 +133,8 @@ const LAYOUTS: Record<StoreTheme, GridLayout> = {
   [StoreTheme.LABEL]: LABEL,
 };
 
-const SIZES: Record<number, string> = {
-  1: "(min-width: 48rem) 60vw, 100vw",
-  2: "(min-width: 48rem) 50vw, 50vw",
-  3: "(min-width: 48rem) 36vw, 50vw",
-  4: "(min-width: 48rem) 25vw, 50vw",
-};
+/** Largura de cada item no computador, em centésimos da tela. */
+const DESKTOP_VW: Record<number, number> = { 1: 60, 2: 50, 3: 36, 4: 25 };
 
 /** Quantos produtos cabem em uma linha cheia do tema. */
 export function rowMax(theme: StoreTheme): number {
@@ -146,18 +164,24 @@ export function ProductGrid({
         const alone = position === 0 && items.length % 2 === 1;
         const panorama = item.cover !== null && ratioOf(item.cover) > 2;
         const last = position === items.length - 1;
+        const {
+          className,
+          photoClassName,
+          ratios: [phone, desktop],
+        } = layout.cell({ ...cell, alone, last, panorama }, shape);
         return (
           <ProductCard
             key={item.slug}
             item={item}
             heading={heading}
             eager={position < eager}
-            sizes={
-              alone
-                ? "(min-width: 48rem) 50vw, 100vw"
-                : (SIZES[cell.size] ?? "50vw")
-            }
-            {...layout.cell({ ...cell, alone, last, panorama }, shape)}
+            className={className}
+            photoClassName={photoClassName}
+            slots={{
+              phone: { ratio: phone, vw: alone ? 100 : 50 },
+              desktop: { ratio: desktop, vw: DESKTOP_VW[cell.size] ?? 50 },
+              from: 48,
+            }}
           />
         );
       })}

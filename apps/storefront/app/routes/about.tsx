@@ -3,7 +3,8 @@ import { PageMeta } from "@/components/page-meta";
 import { ContactLinks, SellerLines } from "@/components/seller";
 import { notFound } from "@/lib/api.server";
 import { paragraphs } from "@/lib/layout";
-import { hasContact } from "@/lib/purchase";
+import { summary } from "@/lib/product-texts";
+import { hasContact, hasSeller } from "@/lib/purchase";
 import { useStore } from "@/lib/store";
 import { StoreRequests } from "@/requests/store.requests.server";
 import { OPENINGS } from "@/themes";
@@ -23,7 +24,7 @@ export default function About({ loaderData }: Route.ComponentProps) {
     <>
       <PageMeta
         title="Sobre a loja"
-        description={lead?.slice(0, 160)}
+        description={lead ? summary(lead) : undefined}
         canonical="/sobre"
       />
       <Opening
@@ -41,24 +42,26 @@ export default function About({ loaderData }: Route.ComponentProps) {
       />
       <div className="mt-12 grid items-start gap-x-16 gap-y-12 px-(--gutter) lg:mt-20 lg:grid-cols-[1.7fr_1fr]">
         <div className="max-w-[62ch] space-y-5 text-[1.0625rem] leading-relaxed wrap-anywhere">
-          <p className="text-[1.3125rem] leading-snug lg:text-2xl lg:leading-snug">
+          <p className="text-[1.3125rem] leading-snug whitespace-pre-line lg:text-2xl lg:leading-snug">
             {lead}
           </p>
           {rest.length > 0 ? (
             <p className="whitespace-pre-line">{rest.join("\n\n")}</p>
           ) : null}
         </div>
-        <aside className="border-t-2 border-foreground pt-5">
-          <h2 className="title-small">Quem vende</h2>
-          <p className="mt-3 text-muted-foreground wrap-anywhere">
-            <SellerLines />
-          </p>
-          {hasContact(store) ? (
-            <ul className="mt-4 leading-10">
-              <ContactLinks underlined />
-            </ul>
-          ) : null}
-        </aside>
+        {hasSeller(store) || hasContact(store) ? (
+          <aside className="border-t-2 border-foreground pt-5">
+            <h2 className="title-small">Quem vende</h2>
+            <p className="mt-3 text-muted-foreground wrap-anywhere">
+              <SellerLines />
+            </p>
+            {hasContact(store) ? (
+              <ul className="mt-4 leading-11">
+                <ContactLinks underlined />
+              </ul>
+            ) : null}
+          </aside>
+        ) : null}
       </div>
     </>
   );

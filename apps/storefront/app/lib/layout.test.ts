@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { StoreTheme } from "@open-commerce/shared";
 import { image } from "@/testing/fixtures";
 import {
   gridShape,
   headlineSize,
   paragraphs,
   photoFit,
+  photoSizes,
   rowSizes,
+  widestWord,
 } from "./layout";
 
 test("a grade nunca deixa um produto sozinho na linha", () => {
@@ -56,6 +60,65 @@ test("a foto só é cortada se metade dela continua à vista", () => {
   assert.equal(photoFit(image(500, 1000), 1), "cover");
   assert.equal(photoFit(image(300, 700), 1), "contain");
   assert.equal(photoFit(image(900, 260), 0.8), "contain");
+  // Vale o espaço mais diferente da foto, seja no celular ou no computador.
+  const wide = image(1500, 1000);
+  assert.equal(photoFit(wide, 1.25, 0.7), "contain");
+  assert.equal(photoFit(wide, 0.7, 1.25), "contain");
+  assert.equal(photoFit(wide, 1.25, 0.8), "cover");
+});
+
+test("a foto larga pede arquivo do tamanho em que é desenhada", () => {
+  const slots = {
+    phone: { ratio: 0.8, vw: 50 },
+    desktop: { ratio: 1.5, vw: 36 },
+    from: 48,
+  };
+  assert.equal(
+    photoSizes(image(1200, 800), slots),
+    "(min-width: 48rem) 36vw, 94vw",
+  );
+  assert.equal(
+    photoSizes(image(800, 1200), slots),
+    "(min-width: 48rem) 36vw, 50vw",
+  );
+});
+
+/** Largura das palavras medida no navegador com a fonte de título, em em. */
+const MEASURED: Record<
+  string,
+  [showcase: number, bench: number, label: number]
+> = {
+  Restaurante: [5.464, 5.865, 3.86],
+  Chocolates: [5.115, 5.301, 3.51],
+  Artesanato: [5.014, 5.334, 3.533],
+  Marcenaria: [5.156, 5.624, 3.499],
+  Cosméticos: [5.294, 5.546, 3.673],
+  Encadernação: [6.486, 6.859, 4.357],
+  Personalizados: [6.777, 7.299, 4.693],
+  Cerâmicas: [4.815, 5.086, 3.261],
+};
+
+test("a palavra comum cabe na coluna, no tamanho que a página calcula", () => {
+  const css = readFileSync(new URL("../app.css", import.meta.url), "utf8");
+  const headline = css.split("@utility headline {")[1]?.split("\n}")[0] ?? "";
+  const smallest = [...headline.matchAll(/--size-min: ([\d.]+)rem/g)].map(
+    ([, rem]) => Number(rem) * 16,
+  );
+  assert.equal(smallest.length, 3);
+  const themes = [StoreTheme.SHOWCASE, StoreTheme.WORKBENCH, StoreTheme.LABEL];
+  // Da coluna do celular de 320px à da abertura em tela grande.
+  for (const column of [288, 328, 400, 520, 700]) {
+    for (const [word, widths] of Object.entries(MEASURED)) {
+      for (const [index, theme] of themes.entries()) {
+        const size = Math.max(
+          smallest[index] ?? 0,
+          column / widestWord(`Feito à mão: ${word}`, theme),
+        );
+        const width = size * (widths[index] ?? 0);
+        assert.ok(width <= column, `${theme} ${word}: ${width} em ${column}`);
+      }
+    }
+  }
 });
 
 test("o formato da grade segue a maioria das fotos", () => {

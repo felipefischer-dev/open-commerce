@@ -1,12 +1,13 @@
 import { Link } from "react-router";
+import { FitText } from "@/components/fit-text";
 import { Photo } from "@/components/photo";
 import { ProductGrid } from "@/components/product-grid";
 import { PurchaseFacts } from "@/components/purchase-facts";
 import { SpecSheet } from "@/components/spec-sheet";
-import { TypeTile } from "@/components/type-tile";
+import { TileName, TypeTile } from "@/components/type-tile";
 import { openedLast } from "@/lib/home";
 import { ratioOf } from "@/lib/layout";
-import { deadlineShort, priceLabel } from "@/lib/product-texts";
+import { homeSpecs, priceLabel } from "@/lib/product-texts";
 import type { CatalogItem, Store } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
@@ -44,8 +45,10 @@ function Band({ item, flipped }: { item: CatalogItem; flipped: boolean }) {
         <Photo
           image={item.cover}
           alt=""
-          slotRatio={upright ? 1.05 : 1.44}
-          sizes="(min-width: 64rem) 63vw, 100vw"
+          slots={{
+            phone: { ratio: upright ? 1 : 1.34, vw: 100 },
+            desktop: { ratio: upright ? 1.05 : 1.3, vw: 63 },
+          }}
           className={cn(photoClassName, flipped && "lg:order-1")}
         />
       ) : (
@@ -56,7 +59,9 @@ function Band({ item, flipped }: { item: CatalogItem; flipped: boolean }) {
             flipped && "lg:order-1",
           )}
         >
-          <span aria-hidden>{item.name}</span>
+          <div aria-hidden>
+            <TileName name={item.name} />
+          </div>
         </TypeTile>
       )}
       <div
@@ -65,21 +70,18 @@ function Band({ item, flipped }: { item: CatalogItem; flipped: boolean }) {
           flipped ? "lg:pr-12" : "lg:pl-12",
         )}
       >
-        <h2 className="title-section wrap-anywhere">
+        <h2>
           <Link
             to={`/produtos/${item.slug}`}
             className="decoration-1 underline-offset-[6px] after:absolute after:inset-0 hover:underline"
           >
-            {item.name}
+            <FitText text={item.name} className="title-section" />
           </Link>
         </h2>
         {item.summary ? (
           <p className="mt-2 text-muted-foreground">{item.summary}</p>
         ) : null}
-        <SpecSheet
-          specs={[...item.specs, { name: "Prazo", value: deadlineShort(item) }]}
-          className="mt-5"
-        />
+        <SpecSheet specs={homeSpecs(item)} className="mt-5" />
         <div className="mt-5 flex items-baseline justify-between gap-4">
           <p className="text-[1.4375rem] font-semibold">{priceLabel(item)}</p>
           {/* O nome já é o link da faixa inteira. */}
@@ -107,8 +109,10 @@ function Story({ store }: { store: Store }) {
           <Photo
             image={photo}
             alt={store.aboutPhotoAlt}
-            slotRatio={1.25}
-            sizes="(min-width: 64rem) 54vw, 100vw"
+            slots={{
+              phone: { ratio: 1.34, vw: 100 },
+              desktop: { ratio: 1.25, vw: 54 },
+            }}
             className="absolute inset-0 h-full"
           />
         </div>
@@ -150,12 +154,12 @@ export function WorkbenchHome(props: HomeProps) {
         <section className="mt-(--section) px-(--gutter)">
           <h2 className="sr-only">Mais produtos</h2>
           <ProductGrid items={grid} heading="h3" />
-          {total > shown ? (
-            <p className="mt-10 lg:mt-12">
-              <AllProductsLink shown={shown} total={total} />
-            </p>
-          ) : null}
         </section>
+      ) : null}
+      {bands.length > 0 && total > shown ? (
+        <p className="mt-10 px-(--gutter) lg:mt-12">
+          <AllProductsLink shown={shown} total={total} />
+        </p>
       ) : null}
       <Story store={store} />
       <PurchaseFacts />

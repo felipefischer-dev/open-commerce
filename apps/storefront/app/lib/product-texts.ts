@@ -3,7 +3,12 @@ import {
   PRODUCT_AVAILABILITY_LABELS,
   ProductAvailability,
 } from "@open-commerce/shared";
-import type { CatalogItem, CatalogProduct, CatalogVariant } from "./types";
+import type {
+  CatalogItem,
+  CatalogProduct,
+  CatalogVariant,
+  ProductSpec,
+} from "./types";
 import { describeVariant } from "./variants";
 
 export function priceLabel({
@@ -44,6 +49,19 @@ export function deadlineShort({
   return productionDays === 0
     ? "Pronta entrega, envio no mesmo dia"
     : `Pronta entrega, envio em até ${days(productionDays)}`;
+}
+
+/** Ficha na página inicial: o prazo é o calculado, e aparece uma vez só. */
+export function homeSpecs(
+  item: Pick<
+    CatalogItem,
+    "specs" | "availability" | "productionDays" | "soldOut"
+  >,
+): ProductSpec[] {
+  return [
+    ...item.specs.filter(({ name }) => name.trim().toLowerCase() !== "prazo"),
+    { name: "Prazo", value: deadlineShort(item) },
+  ];
 }
 
 /** Só o que muda a decisão ganha etiqueta sobre a foto. */

@@ -1,6 +1,6 @@
 import { formatDocument, formatPhone } from "@open-commerce/shared";
 import { whatsappUrl } from "@/lib/contact";
-import { storeName, useStore } from "@/lib/store";
+import { useStore } from "@/lib/store";
 
 /**
  * Quem vende. Dado que a loja não informou não aparece. `named`: o nome da loja
@@ -8,7 +8,7 @@ import { storeName, useStore } from "@/lib/store";
  */
 export function SellerLines({ named = false }: { named?: boolean }) {
   const store = useStore();
-  const name = store.legalName || (named ? "" : storeName(store));
+  const name = store.legalName || (named ? "" : store.name);
   return (
     <>
       {name ? <span className="block">{name}</span> : null}

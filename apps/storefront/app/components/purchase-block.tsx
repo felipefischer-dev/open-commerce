@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { SellerLines } from "@/components/seller";
+import { hasSeller } from "@/lib/purchase";
 import { useStore } from "@/lib/store";
 
 function Row({ title, children }: { title: string; children: ReactNode }) {
@@ -12,27 +13,35 @@ function Row({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+const TO_AGREE = "Combinado com a loja antes de fechar o pedido.";
+
 /** O que a pessoa pergunta antes de pagar, junto do botão. */
 export function PurchaseBlock() {
-  const { paymentInfo, shippingInfo } = useStore();
+  const store = useStore();
+  const { paymentInfo, shippingInfo } = store;
   return (
     <dl className="mt-5.5 divide-y rounded-base border text-[0.9375rem]">
-      {paymentInfo ? <Row title="Pagamento">{paymentInfo}</Row> : null}
-      {shippingInfo ? <Row title="Frete">{shippingInfo}</Row> : null}
-      {paymentInfo || shippingInfo ? null : (
+      {paymentInfo || shippingInfo ? (
+        <>
+          <Row title="Pagamento">{paymentInfo || TO_AGREE}</Row>
+          <Row title="Frete">{shippingInfo || TO_AGREE}</Row>
+        </>
+      ) : (
         <Row title="Pagamento e frete">
           Combinados com a loja antes de fechar o pedido.
         </Row>
       )}
       <Row title="Desistência">
         7 dias depois de receber, com o dinheiro de volta, inclusive o frete.{" "}
-        <Link to="/trocas" className="underline underline-offset-4">
+        <Link to="/trocas" className="tap underline underline-offset-4">
           Como desistir
         </Link>
       </Row>
-      <Row title="Quem vende">
-        <SellerLines />
-      </Row>
+      {hasSeller(store) ? (
+        <Row title="Quem vende">
+          <SellerLines />
+        </Row>
+      ) : null}
     </dl>
   );
 }

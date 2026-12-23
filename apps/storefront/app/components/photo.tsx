@@ -1,4 +1,4 @@
-import { photoFit } from "@/lib/layout";
+import { type PhotoSlots, photoFit, photoSizes } from "@/lib/layout";
 import type { StoreImage } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -17,25 +17,27 @@ function thumbWidth({ width, height }: StoreImage): number {
 export function Photo({
   image,
   alt,
-  slotRatio,
-  sizes,
+  slots,
+  fill = false,
   eager = false,
   className,
 }: {
   image: StoreImage;
   alt: string;
-  /** Largura dividida pela altura do espaço, para decidir o corte. */
-  slotRatio: number;
-  sizes: string;
+  /** Decidem o corte e o arquivo que o navegador baixa. */
+  slots: PhotoSlots;
+  /** Corta mesmo que sobre pouco: foto de ambiente, não de produto. */
+  fill?: boolean;
   eager?: boolean;
   className?: string;
 }) {
-  const cover = photoFit(image, slotRatio) === "cover";
+  const { phone, desktop } = slots;
+  const cover = fill || photoFit(image, phone.ratio, desktop.ratio) === "cover";
   const photo = (
     <img
       src={image.url}
       srcSet={`${image.thumbUrl} ${thumbWidth(image)}w, ${image.url} ${image.width}w`}
-      sizes={sizes}
+      sizes={photoSizes(image, slots)}
       width={image.width}
       height={image.height}
       alt={alt}

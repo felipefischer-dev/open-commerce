@@ -1,4 +1,4 @@
-import type { KeyboardEvent } from "react";
+import type { FocusEvent, KeyboardEvent } from "react";
 import { Link, NavLink, useLocation } from "react-router";
 import { headlineSize } from "@/lib/layout";
 import { hasContact } from "@/lib/purchase";
@@ -30,6 +30,12 @@ function closeOnEscape(event: KeyboardEvent<HTMLDetailsElement>): void {
   if (event.key !== "Escape") return;
   event.currentTarget.open = false;
   event.currentTarget.querySelector("summary")?.focus();
+}
+
+/** Só com destino conhecido: no Safari, tocar em um link não leva o foco. */
+function closeOnLeave(event: FocusEvent<HTMLDetailsElement>): void {
+  const { currentTarget: menu, relatedTarget: target } = event;
+  if (target && !menu.contains(target)) menu.open = false;
 }
 
 export function StoreHeader() {
@@ -87,6 +93,7 @@ export function StoreHeader() {
         <details
           key={`${location.key}${location.hash}`}
           onKeyDown={closeOnEscape}
+          onBlur={closeOnLeave}
           className="group ml-auto shrink-0 md:hidden"
         >
           <summary className="-mr-3 flex min-h-11 min-w-11 cursor-pointer list-none items-center px-3 font-medium label:font-semibold [&::-webkit-details-marker]:hidden">

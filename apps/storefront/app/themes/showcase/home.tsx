@@ -1,11 +1,12 @@
 import { Link } from "react-router";
+import { FitText } from "@/components/fit-text";
 import { Photo } from "@/components/photo";
 import { ProductGrid } from "@/components/product-grid";
 import { PurchaseFacts } from "@/components/purchase-facts";
 import { SpecSheet } from "@/components/spec-sheet";
-import { TypeTile } from "@/components/type-tile";
+import { TileName, TypeTile } from "@/components/type-tile";
 import { openedLast } from "@/lib/home";
-import { deadlineShort, priceLabel } from "@/lib/product-texts";
+import { homeSpecs, priceLabel } from "@/lib/product-texts";
 import type { CatalogItem, Store } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
@@ -27,26 +28,27 @@ function Feature({ item }: { item: CatalogItem }) {
         <Photo
           image={item.cover}
           alt={item.cover.alt || item.name}
-          slotRatio={1.1}
-          sizes="(min-width: 64rem) 58vw, 100vw"
+          slots={{
+            phone: { ratio: 1, vw: 100 },
+            desktop: { ratio: 1.1, vw: 58 },
+          }}
           className="aspect-square lg:order-1 lg:aspect-[1.1]"
         />
       ) : (
-        <TypeTile className="max-lg:hidden lg:order-1 lg:aspect-[1.1] lg:p-10 lg:text-6xl">
-          <span aria-hidden className="min-w-0 wrap-break-word">
-            {item.name}
-          </span>
+        <TypeTile className="max-lg:hidden lg:order-1 lg:aspect-[1.1] lg:p-10 lg:[--tile-scale:2]">
+          <div aria-hidden>
+            <TileName name={item.name} />
+          </div>
         </TypeTile>
       )}
       <div className="flex flex-col justify-end px-(--side) pt-7 lg:bg-surface lg:p-10">
-        <h2 className="title-section wrap-anywhere">{item.name}</h2>
+        <h2>
+          <FitText text={item.name} className="title-section" />
+        </h2>
         {item.summary ? (
           <p className="mt-2 text-muted-foreground">{item.summary}</p>
         ) : null}
-        <SpecSheet
-          specs={[...item.specs, { name: "Prazo", value: deadlineShort(item) }]}
-          className="mt-6"
-        />
+        <SpecSheet specs={homeSpecs(item)} className="mt-6" />
         <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
           <p className="text-2xl font-semibold tracking-tight">
             {priceLabel(item)}
@@ -75,8 +77,10 @@ function Story({ store }: { store: Store }) {
           <Photo
             image={photo}
             alt={store.aboutPhotoAlt}
-            slotRatio={1.4}
-            sizes="(min-width: 64rem) 56vw, 100vw"
+            slots={{
+              phone: { ratio: 1.38, vw: 100 },
+              desktop: { ratio: 1.4, vw: 56 },
+            }}
             className="absolute inset-0 h-full"
           />
         </div>

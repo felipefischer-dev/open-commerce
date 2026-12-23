@@ -1,6 +1,7 @@
 import { StoreTheme } from "@open-commerce/shared";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
+import { FitText } from "@/components/fit-text";
 import { ContactLinks, SellerLines } from "@/components/seller";
 import { type HeadlineStep, headlineSize } from "@/lib/layout";
 import { hasContact } from "@/lib/purchase";
@@ -39,7 +40,9 @@ function Column({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
       <p className="mb-1.5 font-semibold label:font-bold">{title}</p>
-      <ul className="leading-[2.75rem] md:leading-9">{children}</ul>
+      <ul className="leading-[2.75rem] md:pointer-fine:leading-9">
+        {children}
+      </ul>
     </div>
   );
 }
@@ -82,10 +85,10 @@ function PlainFooter({ className }: { className: string }) {
 }
 
 const HUGE_NAME: Record<HeadlineStep, string> = {
-  0: "text-[5.25rem] lg:text-[7rem]",
-  1: "text-[4.25rem] md:col-span-3 lg:text-[8.5rem]",
-  2: "text-[3.25rem] md:col-span-3 lg:text-[6.5rem]",
-  3: "text-[2.75rem] md:col-span-3 lg:text-[4.75rem]",
+  0: "[--size:5.25rem] lg:[--size:7rem]",
+  1: "[--size:4.25rem] lg:[--size:8.5rem]",
+  2: "[--size:3.25rem] lg:[--size:6.5rem]",
+  3: "[--size:2.75rem] lg:[--size:4.75rem]",
 };
 
 /** O nome da loja fecha a página no tamanho em que o rótulo abriu. */
@@ -97,13 +100,14 @@ function LabelFooter() {
       id="contato"
       className="grid gap-x-11 gap-y-9 px-(--gutter) py-10 on-brand md:grid-cols-3 lg:pt-13"
     >
-      <p
-        className={cn(
-          "display min-w-0 self-end leading-[0.88] wrap-break-word",
-          HUGE_NAME[size],
-        )}
-      >
-        {name}
+      <p className={cn("min-w-0 self-end", size > 0 && "md:col-span-3")}>
+        <FitText
+          text={name}
+          className={cn(
+            "display sized leading-[0.88] [--size-min:2.5rem]",
+            HUGE_NAME[size],
+          )}
+        />
       </p>
       <div
         className={cn(
@@ -116,7 +120,7 @@ function LabelFooter() {
         </p>
         <ul
           className={cn(
-            "leading-[2.75rem] md:leading-8",
+            "leading-[2.75rem] md:pointer-fine:leading-8",
             size > 0 && "md:col-start-3",
           )}
         >

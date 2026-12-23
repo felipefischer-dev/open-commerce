@@ -1,4 +1,6 @@
+import { FitText } from "@/components/fit-text";
 import { Photo } from "@/components/photo";
+import { fillsOpening } from "@/lib/home";
 import { headlineSize } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import { HEADLINE } from "../headline";
@@ -19,16 +21,17 @@ export function LabelOpening({ title, photo, children, action }: OpeningProps) {
           !photo && "lg:min-h-105",
         )}
       >
-        <h1
-          className={cn(
-            "max-w-full display headline",
-            HEADLINE[headlineSize(title)],
-            !photo && "lg:[--headline-scale:1.15]",
-          )}
-        >
-          {title}
+        <h1>
+          <FitText
+            text={title}
+            className={cn(
+              "display headline",
+              HEADLINE[headlineSize(title)],
+              !photo && "lg:[--headline-scale:1.15]",
+            )}
+          />
         </h1>
-        <div className="flex flex-col gap-x-6.5 gap-y-5 empty:hidden md:flex-row md:items-center">
+        <div className="flex flex-col gap-x-6.5 gap-y-5 md:flex-row md:items-center">
           {action ? <div className="shrink-0">{action}</div> : null}
           <div className="flex max-w-[34ch] flex-col gap-3 text-lg leading-snug empty:hidden lg:text-[1.1875rem]">
             {children}
@@ -39,10 +42,13 @@ export function LabelOpening({ title, photo, children, action }: OpeningProps) {
         <Photo
           image={photo.image}
           alt={photo.alt}
-          slotRatio={0.85}
-          sizes="(min-width: 64rem) 42vw, 100vw"
+          slots={{
+            phone: { ratio: 0.96, vw: 100 },
+            desktop: { ratio: 0.85, vw: 42 },
+          }}
+          fill={fillsOpening(photo)}
           eager
-          className="h-85 rounded-t-[11.25rem] md:h-120 lg:h-152.5 lg:rounded-t-[12.5rem]"
+          className="h-85 rounded-t-[11.25rem] md:h-120 lg:h-[min(47.7cqw,38.125rem)] lg:rounded-t-[12.5rem]"
         />
       ) : null}
     </section>

@@ -22,6 +22,16 @@ export function purchaseFacts({
   return facts;
 }
 
+/** A loja já disse quem vende: sem nome nem documento, o item some. */
+export function hasSeller({
+  legalName,
+  name,
+  document,
+  address,
+}: Pick<Store, "legalName" | "name" | "document" | "address">): boolean {
+  return [legalName, name, document, address].some((text) => text !== "");
+}
+
 export function hasContact({
   whatsapp,
   email,

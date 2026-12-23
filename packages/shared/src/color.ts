@@ -108,7 +108,18 @@ export function nearestShade(
   against: string,
   minRatio: number,
 ): string {
-  if (contrastRatio(hex, against) >= minRatio) return hex;
+  return (
+    findShade(hex, (shade) => contrastRatio(shade, against) >= minRatio) ??
+    bestTextOn(against)
+  );
+}
+
+/** Tom mais próximo de `hex`, no mesmo matiz, que `accepts` aprova. */
+export function findShade(
+  hex: string,
+  accepts: (shade: string) => boolean,
+): string | null {
+  if (accepts(hex)) return hex;
   const { l, c, h } = toOklch(hex);
   for (
     let distance = LIGHTNESS_STEP;
@@ -117,10 +128,10 @@ export function nearestShade(
   ) {
     for (const lightness of [l - distance, l + distance]) {
       const shade = fromOklch({ l: lightness, c, h });
-      if (contrastRatio(shade, against) >= minRatio) return shade;
+      if (accepts(shade)) return shade;
     }
   }
-  return bestTextOn(against);
+  return null;
 }
 
 /** Preto ou branco, o que tiver mais contraste. Nunca fica abaixo de 4,5:1. */

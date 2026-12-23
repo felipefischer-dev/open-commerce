@@ -4,13 +4,14 @@ import {
   type ShouldRevalidateFunctionArgs,
   useSearchParams,
 } from "react-router";
+import { FitText } from "@/components/fit-text";
 import { Gallery } from "@/components/gallery";
 import { OptionPicker } from "@/components/option-picker";
 import { PageMeta } from "@/components/page-meta";
 import { ProductGrid, rowMax } from "@/components/product-grid";
 import { PurchaseBlock } from "@/components/purchase-block";
 import { SpecSheet } from "@/components/spec-sheet";
-import { TypeTile } from "@/components/type-tile";
+import { TileName, TypeTile } from "@/components/type-tile";
 import { contactAction } from "@/lib/contact";
 import { deadlineLabel, orderMessage, summary } from "@/lib/product-texts";
 import { useStore } from "@/lib/store";
@@ -77,12 +78,12 @@ export default function ProductPage({
             </ol>
           </nav>
           {product.images.length > 0 ? (
-            <Gallery images={product.images} />
+            <Gallery images={product.images} name={product.name} />
           ) : (
-            <TypeTile className="aspect-3/2 max-lg:hidden label:aspect-square label:rounded-t-[14rem] label:bg-background label:text-foreground lg:text-5xl label:lg:text-8xl">
-              <span aria-hidden className="min-w-0 wrap-break-word">
-                {product.name}
-              </span>
+            <TypeTile className="aspect-3/2 max-lg:hidden label:aspect-square label:rounded-t-[14rem] label:bg-background label:text-foreground lg:[--tile-scale:1.75]">
+              <div aria-hidden>
+                <TileName name={product.name} />
+              </div>
             </TypeTile>
           )}
         </div>
@@ -94,7 +95,9 @@ export default function ProductPage({
               "lg:sticky lg:bottom-0 lg:min-h-dvh lg:self-end",
           )}
         >
-          <h1 className="title-product wrap-anywhere">{product.name}</h1>
+          <h1>
+            <FitText text={product.name} className="title-product" />
+          </h1>
           {product.summary ? (
             <p className="mt-1.5 text-muted-foreground label:mt-2.5 label:text-lg">
               {product.summary}

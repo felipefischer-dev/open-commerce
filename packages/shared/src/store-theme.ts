@@ -1,6 +1,7 @@
 import {
   bestTextOn,
   contrastRatio,
+  findShade,
   fromOklch,
   nearestShade,
   toOklch,
@@ -36,8 +37,6 @@ interface ThemeShape {
   fontSans: string;
   fontDisplay: string;
   radius: string;
-  /** Proporção das fotos na lista. */
-  photoRatio: string;
   /** Quanto do matiz da marca entra no texto. */
   textChroma: number;
 }
@@ -53,14 +52,12 @@ const THEME_SHAPES: Record<StoreTheme, ThemeShape> = {
     fontSans: HANKEN,
     fontDisplay: HANKEN,
     radius: "0.25rem",
-    photoRatio: "4 / 5",
     textChroma: 0.006,
   },
   [StoreTheme.WORKBENCH]: {
     fontSans: LITERATA,
     fontDisplay: LITERATA,
     radius: "0rem",
-    photoRatio: "3 / 2",
     textChroma: 0.014,
   },
   [StoreTheme.LABEL]: {
@@ -69,7 +66,6 @@ const THEME_SHAPES: Record<StoreTheme, ThemeShape> = {
     fontDisplay:
       '"Sofia Sans Extra Condensed Variable", "Sofia Condensed Fallback", Impact, sans-serif',
     radius: "1rem",
-    photoRatio: "4 / 5",
     textChroma: 0.035,
   },
 };
@@ -77,10 +73,8 @@ const THEME_SHAPES: Record<StoreTheme, ThemeShape> = {
 export interface StorePalette {
   background: string;
   foreground: string;
-  card: string;
   /** Painel discreto, com um toque da marca. */
   surface: string;
-  muted: string;
   mutedForeground: string;
   /** A cor escolhida, para áreas grandes. */
   brand: string;
@@ -93,14 +87,12 @@ export interface StorePalette {
   border: string;
   input: string;
   ring: string;
-  destructive: string;
   success: string;
 }
 
 const TEXT_RATIO = 4.5;
 const SHAPE_RATIO = 3;
-/** Fixas: a pessoa não escolhe. Só a claridade acompanha o fundo. */
-const DESTRUCTIVE = "#b3261e";
+/** Fixa: a pessoa não escolhe. Só a claridade acompanha o fundo. */
 const SUCCESS = "#1d6b45";
 
 function lighten(hex: string, amount: number): string {
@@ -123,20 +115,18 @@ function textColor(background: string, hueFrom: string, chroma: number) {
   return contrastRatio(tinted, background) >= 7 ? tinted : pure;
 }
 
-/** O tom mais suave que ainda lê bem em todos os fundos. */
+/** O tom mais suave que ainda lê bem no fundo e no painel. */
 function secondaryText(
   foreground: string,
   background: string,
-  others: readonly string[],
+  surface: string,
 ): string {
   const toBackground = toOklch(background).l > toOklch(foreground).l ? 1 : -1;
   let chosen = foreground;
   for (let step = 1; step < 100; step += 1) {
     const softer = lighten(foreground, toBackground * step * 0.01);
     if (contrastRatio(softer, background) < 5.5) break;
-    if (others.some((other) => contrastRatio(softer, other) < TEXT_RATIO)) {
-      break;
-    }
+    if (contrastRatio(softer, surface) < TEXT_RATIO) break;
     chosen = softer;
   }
   return chosen;
@@ -183,25 +173,22 @@ export function storePalette(
   const hueFrom = neutral ? brand : background;
   const foreground = textColor(background, hueFrom, textChroma);
   const towardText = toOklch(foreground).l < toOklch(background).l ? -1 : 1;
-  // Afasta-se do texto, então o contraste sobre ele nunca cai.
-  const card = lighten(background, -towardText * 0.03);
   const surface = surfaceColor(background, foreground, hueFrom, towardText);
   // No Rótulo a marca pinta a página; o botão precisa sobressair dela.
   const primary = theme === StoreTheme.LABEL ? foreground : brand;
   const primaryForeground = bestTextOn(primary);
-  const primaryBorder = nearestShade(
-    nearestShade(primary, background, SHAPE_RATIO),
-    surface,
-    SHAPE_RATIO,
-  );
+  const primaryBorder =
+    findShade(primary, (shade) =>
+      [background, surface].every(
+        (back) => contrastRatio(shade, back) >= SHAPE_RATIO,
+      ),
+    ) ?? foreground;
   const brandText = bestTextOn(brand);
   return {
     background,
     foreground,
-    card,
     surface,
-    muted: lighten(background, towardText * 0.04),
-    mutedForeground: secondaryText(foreground, background, [card, surface]),
+    mutedForeground: secondaryText(foreground, background, surface),
     brand,
     brandForeground:
       brandText === "#ffffff" ? brandText : textColor(brand, brand, textChroma),
@@ -212,7 +199,6 @@ export function storePalette(
     border: lighten(background, towardText * stepFor(background, 0.1)),
     input: nearestShade(background, background, SHAPE_RATIO),
     ring: primaryBorder,
-    destructive: nearestShade(DESTRUCTIVE, background, TEXT_RATIO),
     success: nearestShade(SUCCESS, background, TEXT_RATIO),
   };
 }
@@ -238,9 +224,7 @@ export function storeStyle(
   return {
     "--background": palette.background,
     "--foreground": palette.foreground,
-    "--card": palette.card,
     "--surface": palette.surface,
-    "--muted": palette.muted,
     "--muted-foreground": palette.mutedForeground,
     "--brand": palette.brand,
     "--brand-foreground": palette.brandForeground,
@@ -251,11 +235,9 @@ export function storeStyle(
     "--border": palette.border,
     "--input": palette.input,
     "--ring": palette.ring,
-    "--destructive": palette.destructive,
     "--success": palette.success,
     "--radius": shape.radius,
     "--font-sans": shape.fontSans,
     "--font-display": shape.fontDisplay,
-    "--photo-ratio": shape.photoRatio,
   };
 }

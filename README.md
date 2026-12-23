@@ -2,9 +2,9 @@
 
 Loja virtual de código aberto para o Brasil, que você instala no seu próprio servidor.
 
-> **Em desenvolvimento.** O painel cadastra os produtos, e a loja mostra o catálogo com o tema
-> e as cores que você escolher. Ainda não há carrinho nem pagamento: o botão do produto leva
-> ao WhatsApp ou ao e-mail da loja.
+> **Em desenvolvimento.** O painel cadastra os produtos e os dados da loja, e a loja mostra o
+> catálogo com o tema, as cores, as fotos e os textos que você escolher. Ainda não há carrinho
+> nem pagamento: o botão do produto leva ao WhatsApp ou ao e-mail da loja.
 
 ## Plano da primeira versão
 
@@ -52,14 +52,33 @@ uma VPS, veja [deploy/README.md](deploy/README.md).
 
 ## Aparência e dados da loja
 
-No painel, em **Loja**, você define o nome, o tema (Essencial, Ateliê ou Feira), a cor dos
-botões e a do fundo, com prévia antes de salvar. As outras cores são calculadas para o texto
-continuar legível. CPF ou CNPJ, endereço, contato e trocas aparecem no rodapé; o que ficar em
-branco não aparece.
+No painel, em **Loja**, você escolhe o tema, a cor da marca e a de fundo, com prévia antes de
+salvar. As outras cores são calculadas para o texto continuar legível.
+
+| Tema    | Como é                                      | Bom para                      |
+| ------- | ------------------------------------------- | ----------------------------- |
+| Vitrine | Fotos grandes, quase coladas                | Moda, casa e acessórios       |
+| Bancada | Uma peça por vez, com a ficha ao lado       | Feito à mão e encomenda       |
+| Rótulo  | Cor da marca em áreas grandes, letra enorme | Comida, cosmético e presentes |
+
+O que você preenche e onde aparece:
+
+- **Logo e nome**: no topo de todas as páginas.
+- **Foto de capa e frase**: na abertura da página inicial (`/`). Sem capa, a loja abre com a
+  foto de um produto.
+- **História**: um trecho na página inicial e o texto completo em `/sobre`.
+- **Pagamento e frete**: na página inicial e em cada produto.
+- **Resumo e ficha do produto**: na página do produto. O resumo também aparece na lista
+  (`/produtos`), e o tema Bancada mostra a ficha na página inicial.
+- **Dados de quem vende**: no rodapé, em `/sobre` e em cada produto.
+- **Trocas e devoluções**: em `/trocas`.
+
+O que ficar em branco não aparece. O direito de desistir em até 7 dias depois de receber
+aparece sempre, na página inicial, em cada produto e em `/trocas`.
 
 ## Fotos no Cloudflare R2
 
-As fotos dos produtos ficam em um bucket do Cloudflare R2. Sem ele, a loja funciona
+As fotos dos produtos e da loja ficam em um bucket do Cloudflare R2. Sem ele, a loja funciona
 normalmente e só o envio de fotos fica desligado.
 
 1. No painel da Cloudflare, abra o R2 e crie um bucket. Deixe-o privado: quem entrega as

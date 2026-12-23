@@ -1,6 +1,7 @@
 import { Link } from "react-router";
+import { FitText } from "@/components/fit-text";
 import { Photo } from "@/components/photo";
-import { SECOND_RATIO } from "@/lib/home";
+import { fillsOpening, SECOND_RATIO } from "@/lib/home";
 import { headlineSize } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import { HEADLINE } from "../headline";
@@ -19,7 +20,12 @@ export function ShowcaseOpening({
   if (!photo) {
     return (
       <section className="flex flex-col justify-between gap-12 px-(--gutter) py-12 on-brand [--headline-scale:1.1] lg:min-h-136 lg:py-14 lg:[--headline-scale:1.5]">
-        <h1 className={cn(headline, "max-w-[17ch]")}>{title}</h1>
+        <h1>
+          <FitText
+            text={title}
+            className={cn(headline, "max-w-[max(17ch,calc(var(--word)*1em))]")}
+          />
+        </h1>
         <div className="flex flex-col gap-x-16 gap-y-7 md:flex-row md:items-end md:justify-between">
           <div className="flex flex-col gap-5 text-lg">{children}</div>
           <div className="shrink-0">{action}</div>
@@ -43,14 +49,19 @@ export function ShowcaseOpening({
         <Photo
           image={photo.image}
           alt={photo.alt}
-          slotRatio={1.1}
-          sizes="(min-width: 64rem) 60vw, 100vw"
+          slots={{
+            phone: { ratio: 0.9, vw: 100 },
+            desktop: { ratio: 1.1, vw: 60 },
+          }}
+          fill={fillsOpening(photo)}
           eager
           className="absolute inset-0 h-full object-[50%_40%]"
         />
       </div>
       <div className="flex min-w-0 flex-col items-start justify-between gap-6 bg-surface px-(--side) pt-7 pb-8 lg:gap-8 lg:p-11 lg:pb-10">
-        <h1 className={cn(headline, "min-w-0 max-w-full")}>{title}</h1>
+        <h1 className="w-full">
+          <FitText text={title} className={headline} />
+        </h1>
         <div className="flex w-full flex-col items-start gap-5 text-muted-foreground lg:gap-6">
           {children}
           {action}
@@ -65,8 +76,10 @@ export function ShowcaseOpening({
           <Photo
             image={second.image}
             alt={second.alt}
-            slotRatio={SECOND_RATIO}
-            sizes="40vw"
+            slots={{
+              phone: { ratio: SECOND_RATIO, vw: 41 },
+              desktop: { ratio: SECOND_RATIO, vw: 41 },
+            }}
             className="absolute inset-0 h-full"
           />
         </Link>

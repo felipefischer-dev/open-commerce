@@ -7,6 +7,7 @@ import {
   countLabel,
   deadlineLabel,
   deadlineShort,
+  homeSpecs,
   orderMessage,
   priceLabel,
   summary,
@@ -158,6 +159,17 @@ test("na lista, o prazo é curto e o esgotado vem antes", () => {
   assert.equal(availabilityTag(ready), null);
   assert.equal(deadlineShort({ ...made, soldOut: true }), "Esgotado");
   assert.equal(availabilityTag({ ...made, soldOut: true }), "Esgotado");
+});
+
+test("na página inicial, o prazo da ficha é um só: o calculado", () => {
+  const specs = [
+    { name: "Peso", value: "200 g" },
+    { name: "PRAZO ", value: "uma semana" },
+  ];
+  assert.deepEqual(homeSpecs({ ...product, specs, soldOut: false }), [
+    { name: "Peso", value: "200 g" },
+    { name: "Prazo", value: "Pronta entrega, envio no mesmo dia" },
+  ]);
 });
 
 test("conta os produtos no singular e no plural", () => {

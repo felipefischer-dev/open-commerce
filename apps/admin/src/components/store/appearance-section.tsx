@@ -8,7 +8,7 @@ import {
 import { FormSection } from "@/components/form-section";
 import { RadioCards } from "@/components/radio-cards";
 import { ColorField } from "@/components/store/color-field";
-import { StorePreview } from "@/components/store/store-preview";
+import { StorePreview } from "@/components/store/preview/store-preview";
 import { Button } from "@/components/ui/button";
 import type { StoreFormApi } from "@/hooks/use-store-form";
 import {
@@ -17,6 +17,7 @@ import {
   previewColors,
   tidyColor,
 } from "@/lib/store-form";
+import type { Store } from "@/lib/types";
 
 const DESCRIPTIONS: Record<StoreTheme, string> = {
   [StoreTheme.SHOWCASE]:
@@ -33,7 +34,13 @@ const CHOICES = Object.values(StoreTheme).map((value) => ({
   description: DESCRIPTIONS[value],
 }));
 
-export function AppearanceSection({ form }: { form: StoreFormApi }) {
+export function AppearanceSection({
+  form,
+  photos,
+}: {
+  form: StoreFormApi;
+  photos: Pick<Store, "logo" | "cover">;
+}) {
   const { state, update } = form;
   const colors = previewColors(state);
   const suggestion = suggestPrimary(state.theme, colors);
@@ -111,9 +118,9 @@ export function AppearanceSection({ form }: { form: StoreFormApi }) {
           Voltar às cores do tema
         </Button>
       ) : null}
-      <div className="max-w-md">
+      <div>
         <p className="mb-2 text-sm font-medium">Prévia</p>
-        <StorePreview name={state.name} theme={state.theme} colors={colors} />
+        <StorePreview state={state} photos={photos} colors={colors} />
       </div>
       <p className="text-sm text-muted-foreground">
         A cor dos textos é calculada a partir do fundo, para a loja continuar

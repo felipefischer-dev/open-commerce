@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { STORE_COVER_MIN_WIDTH } from "@open-commerce/shared";
 import { bareStore, fullStore, image, item, items } from "@/testing/fixtures";
-import { homeView, openedLast, opening } from "./home";
+import { fillsOpening, homeView, openedLast, opening } from "./home";
 import { purchaseFacts } from "./purchase";
 
 test("a foto da loja abre a página se tiver largura", () => {
@@ -34,6 +34,13 @@ test("sem foto da loja, abre a do produto mais novo que servir", () => {
   assert.equal(opening(store, [item("outra")])?.alt, "Produto outra");
   assert.equal(opening(store, list.slice(0, 4)), null);
   assert.equal(opening(store, []), null);
+});
+
+test("só a foto deitada da loja enche a abertura a qualquer custo", () => {
+  const photo = { image: image(1600, 1000), alt: "", slug: null };
+  assert.equal(fillsOpening(photo), true);
+  assert.equal(fillsOpening({ ...photo, slug: "caneca" }), false);
+  assert.equal(fillsOpening({ ...photo, image: image(800, 1200) }), false);
 });
 
 test("a segunda foto é de outro produto e cabe no espaço largo", () => {

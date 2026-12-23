@@ -115,7 +115,7 @@ export function StoreForm({
               photo={logo}
             />
           </FormSection>
-          <AppearanceSection form={form} />
+          <AppearanceSection form={form} photos={store} />
           <OpeningSection form={form} image={store.cover} photo={cover} />
           <StorySection
             form={form}

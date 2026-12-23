@@ -43,6 +43,11 @@ export function opening(
   return productPhoto(items, PRODUCT_MIN_WIDTH);
 }
 
+/** A capa deitada é ambiente e enche o espaço; produto só se corta pouco. */
+export function fillsOpening({ image, slug }: OpeningPhoto): boolean {
+  return slug === null && ratioOf(image) >= 1;
+}
+
 /** A foto que abriu a página não volta logo em seguida: vai para o fim. */
 export function openedLast(
   items: readonly CatalogItem[],

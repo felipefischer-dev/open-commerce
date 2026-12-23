@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { paragraphs } from "@/lib/layout";
-import { countLabel, priceLabel } from "@/lib/product-texts";
+import { countLabel, deadlineShort, priceLabel } from "@/lib/product-texts";
 import type { Store } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { HomeProps } from "./types";
@@ -22,6 +22,7 @@ export function OpeningText({ store, view, items }: HomeProps) {
           <p className="mt-1.5 text-xl font-semibold text-foreground label:text-current">
             {priceLabel(single)}
           </p>
+          <p>{deadlineShort(single)}</p>
         </div>
       ) : null}
       {items.length === 0 ? (

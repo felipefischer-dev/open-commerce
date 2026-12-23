@@ -4,10 +4,12 @@ import { STORE_THEME_LABELS, StoreTheme } from "@open-commerce/shared";
 import type { ComponentType } from "react";
 import { renderToString } from "react-dom/server";
 import { createRoutesStub } from "react-router";
+import { ProductGrid, rowMax } from "@/components/product-grid";
 import { StoreFooter } from "@/components/store-footer";
 import { StoreHeader } from "@/components/store-header";
 import type { HomeData } from "@/lib/home";
-import type { Store } from "@/lib/types";
+import type { CatalogImage, Store } from "@/lib/types";
+import routes from "@/routes";
 import About from "@/routes/about";
 import Home from "@/routes/home";
 import ProductPage from "@/routes/product";
@@ -53,6 +55,17 @@ function home(count: number): HomeData {
   return { items: items(count), total: count };
 }
 
+function main(html: string): string {
+  return html.split("</header>")[1]?.split("<footer")[0] ?? "";
+}
+
+/** Só um item da compra, sem as marcas: "PagamentoPix". */
+function terms(html: string): string[] {
+  return [...html.matchAll(/<dt.*?<\/dd>/gs)].map(([row]) =>
+    row.replace(/<[^>]+>/g, ""),
+  );
+}
+
 function headings(html: string): string[] {
   return [...html.matchAll(/<h[1-6][^>]*>(.*?)<\/h[1-6]>/gs)].map(([, inner]) =>
     (inner ?? "").replace(/<[^>]+>/g, "").trim(),
@@ -67,6 +80,39 @@ function checkPage(html: string): void {
   );
   assert.doesNotMatch(html, /Sem foto|undefined|\[object/);
 }
+
+/** O que só a página inicial de cada tema tem. */
+const STRUCTURE: Record<StoreTheme, (html: string) => boolean> = {
+  // O combinado vem antes dos produtos.
+  [StoreTheme.SHOWCASE]: (html) =>
+    html.indexOf("7 dias para desistir") < html.indexOf(">Produtos</h2>"),
+  // Os primeiros produtos ganham uma faixa cada.
+  [StoreTheme.WORKBENCH]: (html) => html.split("<article").length - 1 === 2,
+  // Produtos em grade e o combinado no fim.
+  [StoreTheme.LABEL]: (html) =>
+    !html.includes("<article") &&
+    html.indexOf("7 dias para desistir") > html.indexOf("Sobre a loja</h2>"),
+};
+
+test("cada tema monta a sua página inicial, e não a de outro", () => {
+  for (const theme of Object.values(StoreTheme)) {
+    const html = main(render(fullStore(theme), Home, home(6)));
+    const matches = Object.values(StoreTheme).filter((other) =>
+      STRUCTURE[other](html),
+    );
+    assert.deepEqual(matches, [theme]);
+  }
+});
+
+test("os caminhos do menu e do rodapé existem", () => {
+  const paths = routes.map((route) => `/${route.path ?? ""}`);
+  const html = render(fullStore(), Home, home(3));
+  const links = [...html.matchAll(/href="(\/[^"]*)"/g)]
+    .map(([, path]) => path ?? "")
+    .filter((path) => !path.startsWith("/produtos/"));
+  for (const path of ["/sobre", "/trocas"]) assert.ok(links.includes(path));
+  for (const path of links) assert.ok(paths.includes(path), path);
+});
 
 for (const theme of Object.values(StoreTheme)) {
   describe(`tema ${STORE_THEME_LABELS[theme]}`, () => {
@@ -132,6 +178,90 @@ for (const theme of Object.values(StoreTheme)) {
       checkPage(complete);
       assert.match(complete, /Pedir.*pelo WhatsApp/s);
       assert.match(complete, /Ficha.*Outros produtos da loja/s);
+    });
+
+    test("sem pagamento ou frete, a página diz que é combinado", () => {
+      const agreed = "Combinado com a loja antes de fechar o pedido.";
+      const rows = (paymentInfo: string, shippingInfo: string) =>
+        terms(
+          render({ ...bare, paymentInfo, shippingInfo }, ProductPage, {
+            ...bareProduct(),
+          }),
+        ).filter((row) => /^(Pagamento|Frete)/.test(row));
+      assert.deepEqual(rows("Pix", ""), ["PagamentoPix", `Frete${agreed}`]);
+      assert.deepEqual(rows("", "Correios"), [
+        `Pagamento${agreed}`,
+        "FreteCorreios",
+      ]);
+      assert.deepEqual(rows("", ""), [
+        "Pagamento e freteCombinados com a loja antes de fechar o pedido.",
+      ]);
+    });
+
+    test("loja sem nome não diz que quem vende é 'Loja'", () => {
+      assert.match(render(bare, ProductPage, bareProduct()), /Quem vende/);
+      const html = render({ ...bare, name: "" }, ProductPage, bareProduct());
+      assert.doesNotMatch(html, /Quem vende/);
+    });
+
+    test("o produto único que abre a página mostra o prazo", () => {
+      const single = { ...item("1"), soldOut: true };
+      const html = render(bare, Home, { items: [single], total: 1 });
+      assert.match(main(html), /Esgotado/);
+    });
+
+    test("'Ver todos' só aparece quando há mais", () => {
+      // Dois com foto e cinco no total: na Bancada não sobra grade.
+      const more = render(full, Home, { items: items(2), total: 5 });
+      assert.match(more, /Ver todos.*5 produtos/s);
+      assert.doesNotMatch(render(full, Home, home(2)), /Ver todos/);
+    });
+
+    test("os outros produtos ocupam uma linha", () => {
+      const html = render(full, ProductPage, {
+        ...bareProduct(),
+        related: items(8),
+      });
+      const cards = html.split("Outros produtos")[1]?.split("<footer")[0] ?? "";
+      assert.equal(cards.split("<li").length - 1, rowMax(theme));
+    });
+
+    test("foto comum, em pé ou deitada, enche o espaço da grade", () => {
+      for (const cover of [image(1520, 1000), image(800, 1200)]) {
+        for (let count = 1; count <= 7; count += 1) {
+          const list = items(count).map((entry) => ({ ...entry, cover }));
+          const html = render(full, () => (
+            <ProductGrid items={list} heading="h2" />
+          ));
+          assert.doesNotMatch(html, /object-contain/, String(count));
+        }
+      }
+    });
+
+    test("a etiqueta não fica entre o clique e o produto", () => {
+      const card = (cover: CatalogImage | null) =>
+        main(
+          render(full, () => (
+            <ProductGrid
+              items={[{ ...item("x", cover), soldOut: true }]}
+              heading="h2"
+            />
+          )),
+        );
+      assert.match(card(image(800, 800)), /<p class="[^"]*pointer-events-none/);
+      const tile = card(null);
+      assert.ok(tile.indexOf("Esgotado") < tile.indexOf("Produto x"));
+      assert.doesNotMatch(tile, /<p class="[^"]*absolute/);
+    });
+
+    test("logo e fotos sem descrição têm nome", () => {
+      const html = render({ ...full, logo: image(400, 100) }, ProductPage, {
+        ...bareProduct(),
+        images: [image(900, 900, "De frente"), image(901, 900)],
+      });
+      assert.match(html, /alt="Loja da Lia"/);
+      assert.match(html, /alt="De frente"/);
+      assert.match(html, /alt="Camiseta, foto 2"/);
     });
 
     test("sobre e trocas", () => {
