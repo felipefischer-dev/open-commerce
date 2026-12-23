@@ -19,6 +19,11 @@ import { LoginPage } from "@/pages/login-page";
 import { EditProductPage, NewProductPage } from "@/pages/product-page";
 import { ProductsPage } from "@/pages/products-page";
 import { StorePage } from "@/pages/store-page";
+import {
+  EditTestimonialPage,
+  NewTestimonialPage,
+} from "@/pages/testimonial-page";
+import { TestimonialsPage } from "@/pages/testimonials-page";
 import { endSession, useMe } from "@/queries/auth.queries";
 
 function GuestOnly() {
@@ -85,6 +90,9 @@ const router = createBrowserRouter(
         <Route path="/produtos/novo" element={<NewProductPage />} />
         <Route path="/produtos/:id" element={<EditProductPage />} />
         <Route path="/loja" element={<StorePage />} />
+        <Route path="/depoimentos" element={<TestimonialsPage />} />
+        <Route path="/depoimentos/novo" element={<NewTestimonialPage />} />
+        <Route path="/depoimentos/:id" element={<EditTestimonialPage />} />
         <Route path="/conta" element={<AccountPage />} />
       </Route>
       <Route path="/sair" loader={signOut} element={null} />

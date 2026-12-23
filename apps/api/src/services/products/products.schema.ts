@@ -13,7 +13,8 @@ import {
   ProductStatus,
 } from "@open-commerce/shared";
 import { z } from "zod";
-import { hasDuplicates, normalizeText, toOneLine } from "../../utils/text.js";
+import { lineOfText, objectId, text } from "../../utils/schema.js";
+import { hasDuplicates, normalizeText } from "../../utils/text.js";
 import {
   countCombinations,
   matchesCombinations,
@@ -21,25 +22,6 @@ import {
 
 const MAX_WEIGHT_GRAMS = 30_000;
 const MAX_SIDE_CM = 200;
-
-/** ObjectId do Mongo, em minúsculas como o banco devolve. */
-export const objectId = z
-  .string("ID inválido")
-  .regex(/^[0-9a-f]{24}$/i, "ID inválido")
-  .transform((value) => value.toLowerCase());
-
-export function text(label: string, min: number, max: number) {
-  const required = `Informe ${label}`;
-  return z
-    .string(required)
-    .trim()
-    .min(min, required)
-    .max(max, `Use até ${max} caracteres em: ${label}`);
-}
-
-function lineOfText(label: string, min: number, max: number) {
-  return text(label, min, max).overwrite(toOneLine);
-}
 
 function price(label: string) {
   const message = `Informe ${label} entre R$ 0,01 e R$ 100.000,00`;

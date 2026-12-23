@@ -11,6 +11,7 @@ import OrdersController from "./services/orders/orders.controller.js";
 import WebhooksController from "./services/payments/webhooks.controller.js";
 import ProductsController from "./services/products/products.controller.js";
 import StoreController from "./services/store/store.controller.js";
+import TestimonialsController from "./services/testimonials/testimonials.controller.js";
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(bootstrap, {
@@ -26,6 +27,7 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
       OrdersController,
       WebhooksController,
       IntegrationsController,
+      TestimonialsController,
     ],
   });
 }

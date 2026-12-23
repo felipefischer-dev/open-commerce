@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { STORE_THEME_LABELS, StoreTheme } from "@open-commerce/shared";
+import {
+  STORE_THEME_LABELS,
+  StoreTheme,
+  TestimonialSource,
+} from "@open-commerce/shared";
 import type { ComponentType } from "react";
 import { renderToString } from "react-dom/server";
 import { createRoutesStub } from "react-router";
@@ -8,7 +12,7 @@ import { ProductGrid, rowMax } from "@/components/product-grid";
 import { StoreFooter } from "@/components/store-footer";
 import { StoreHeader } from "@/components/store-header";
 import type { HomeData } from "@/lib/home";
-import type { CatalogImage, Store } from "@/lib/types";
+import type { CatalogImage, Store, Testimonial } from "@/lib/types";
 import routes from "@/routes";
 import About from "@/routes/about";
 import Home from "@/routes/home";
@@ -22,6 +26,8 @@ import {
   image,
   item,
   items,
+  testimonial,
+  testimonials,
 } from "@/testing/fixtures";
 
 /** Página completa, como o servidor a entrega. */
@@ -51,8 +57,8 @@ function render(
   );
 }
 
-function home(count: number): HomeData {
-  return { items: items(count), total: count };
+function home(count: number, received: Testimonial[] = []): HomeData {
+  return { items: items(count), total: count, testimonials: received };
 }
 
 function main(html: string): string {
@@ -124,6 +130,63 @@ for (const theme of Object.values(StoreTheme)) {
         for (const store of [full, bare]) {
           checkPage(render(store, Home, home(count)));
         }
+      }
+    });
+
+    test("os depoimentos vêm depois da história, por inteiro", () => {
+      const text = `${"palavra ".repeat(60)}fim.`;
+      const html = main(
+        render(
+          full,
+          Home,
+          home(3, [
+            testimonial("b", {
+              text,
+              rating: 4,
+              source: TestimonialSource.WHATSAPP,
+              photo: image(300, 300),
+            }),
+            testimonial("a", { source: TestimonialSource.IN_PERSON }),
+          ]),
+        ),
+      );
+      checkPage(html);
+      const [before = "", section = ""] = html.split(
+        "Depoimentos de clientes</h2>",
+      );
+      assert.match(before, /Sobre a loja<\/h2>/);
+      assert.match(section, /Mensagens que recebemos, escolhidas pela loja\./);
+      assert.match(section, /Cliente b.*Cliente a/s);
+      assert.ok(section.includes(text));
+      assert.match(section, /Enviado pelo WhatsApp.*Dito pessoalmente/s);
+      assert.match(section, /src="\/media\/300x300-sm\.webp"/);
+      assert.deepEqual(section.match(/aria-label="Nota[^"]*"/g), [
+        'aria-label="Nota 4 de 5"',
+      ]);
+      // Como comprar fecha a página; na Vitrine, já veio no começo.
+      assert.equal(
+        section.includes("7 dias para desistir"),
+        theme !== StoreTheme.SHOWCASE,
+      );
+    });
+
+    test("de 1 a 6 depoimentos, a página se sustenta", () => {
+      for (let count = 1; count <= 6; count += 1) {
+        for (const store of [full, bare]) {
+          const html = render(store, Home, home(3, testimonials(count)));
+          checkPage(html);
+          assert.equal(html.split("<figure").length - 1, count);
+          assert.doesNotMatch(html, /Nota \d/);
+        }
+      }
+    });
+
+    test("sem depoimentos ou sem produtos, a seção some", () => {
+      for (const data of [home(3), home(0, testimonials(2))]) {
+        const html = render(full, Home, data);
+        checkPage(html);
+        assert.doesNotMatch(html, /Depoimentos|Mensagens que recebemos/);
+        assert.doesNotMatch(html, /<figure|<section[^>]*><\/section>/);
       }
     });
 
@@ -206,13 +269,13 @@ for (const theme of Object.values(StoreTheme)) {
 
     test("o produto único que abre a página mostra o prazo", () => {
       const single = { ...item("1"), soldOut: true };
-      const html = render(bare, Home, { items: [single], total: 1 });
+      const html = render(bare, Home, { ...home(1), items: [single] });
       assert.match(main(html), /Esgotado/);
     });
 
     test("'Ver todos' só aparece quando há mais", () => {
       // Dois com foto e cinco no total: na Bancada não sobra grade.
-      const more = render(full, Home, { items: items(2), total: 5 });
+      const more = render(full, Home, { ...home(2), total: 5 });
       assert.match(more, /Ver todos.*5 produtos/s);
       assert.doesNotMatch(render(full, Home, home(2)), /Ver todos/);
     });

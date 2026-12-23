@@ -78,6 +78,13 @@ export {
   suggestPrimary,
 } from "./store-theme.js";
 export {
+  TESTIMONIAL_MAX_RATING,
+  TESTIMONIAL_NAME_MAX_LENGTH,
+  TESTIMONIAL_SOURCE_LABELS,
+  TESTIMONIAL_TEXT_MAX_LENGTH,
+  TestimonialSource,
+} from "./testimonial.js";
+export {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
   USER_ROLE_LABELS,

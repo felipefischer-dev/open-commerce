@@ -5,9 +5,12 @@ function apiUrl(): string {
 }
 
 /** Pedido à API pela rede interna: o navegador só fala com a loja. */
-export function requestApi(path: string): Promise<Response> {
+export function requestApi(
+  path: string,
+  timeoutMs = TIMEOUT_MS,
+): Promise<Response> {
   return fetch(`${apiUrl()}${path}`, {
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 }
 
@@ -16,8 +19,8 @@ export function notFound(): Response {
 }
 
 /** Endereço que a API recusa (400) ou não conhece (404) vira página 404. */
-export async function apiGet<T>(path: string): Promise<T> {
-  const response = await requestApi(path);
+export async function apiGet<T>(path: string, timeoutMs?: number): Promise<T> {
+  const response = await requestApi(path, timeoutMs);
   if (response.status === 404 || response.status === 400) throw notFound();
   if (!response.ok) {
     throw new Error(`A API respondeu ${response.status} em ${path}`);

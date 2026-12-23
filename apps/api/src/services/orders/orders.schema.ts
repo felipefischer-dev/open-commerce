@@ -1,6 +1,6 @@
 import { OrderStatus } from "@open-commerce/shared";
 import { z } from "zod";
-import { objectId, text } from "../products/products.schema.js";
+import { objectId, text } from "../../utils/schema.js";
 
 const statusMessage = "Situação do pedido inválida";
 const pageMessage = "Página inválida";
