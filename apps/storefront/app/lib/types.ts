@@ -2,6 +2,7 @@ import type {
   ProductAvailability,
   StoreColors,
   StoreTheme,
+  TestimonialSource,
 } from "@open-commerce/shared";
 
 export interface Store {
@@ -95,4 +96,21 @@ export interface CatalogProduct {
   images: CatalogImage[];
   /** Outros produtos publicados com foto, do mais novo ao mais antigo. */
   related: CatalogItem[];
+}
+
+export interface TestimonialPhoto {
+  url: string;
+  thumbUrl: string;
+  width: number;
+  height: number;
+}
+
+export interface Testimonial {
+  id: string;
+  name: string;
+  text: string;
+  /** null quando o cliente não deu nota. */
+  rating: number | null;
+  source: TestimonialSource;
+  photo: TestimonialPhoto | null;
 }

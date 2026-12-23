@@ -1,8 +1,8 @@
-import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { LoadError } from "@/components/load-error";
 import { ProductForm } from "@/components/products/product-form";
+import { SubPage } from "@/components/sub-page";
 import { Button } from "@/components/ui/button";
 import { noticeState } from "@/hooks/use-notice";
 import { ApiError } from "@/lib/api";
@@ -16,17 +16,9 @@ function ProductLayout({
   children: ReactNode;
 }) {
   return (
-    <>
-      <Link
-        to="/produtos"
-        className="-mt-4 inline-flex min-h-11 items-center gap-1 rounded-sm pr-2 text-sm font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <ChevronLeft aria-hidden className="size-4" />
-        Produtos
-      </Link>
-      <h1 className="text-2xl font-semibold wrap-anywhere">{title}</h1>
+    <SubPage backTo="/produtos" backLabel="Produtos" title={title}>
       {children}
-    </>
+    </SubPage>
   );
 }
 

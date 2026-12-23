@@ -1,13 +1,22 @@
 import { mock } from "node:test";
 
+type Respond = (
+  url: string,
+  signal: AbortSignal | null | undefined,
+) => Response | Promise<Response>;
+
 /** Troca a API por uma resposta fixa. Devolve os endereços pedidos. */
-export function stubApi(respond: (url: string) => Response): string[] {
+export function stubApi(respond: Respond): string[] {
   const urls: string[] = [];
-  mock.method(globalThis, "fetch", async (input: string | URL | Request) => {
-    const url = input instanceof Request ? input.url : String(input);
-    urls.push(url);
-    return respond(url);
-  });
+  mock.method(
+    globalThis,
+    "fetch",
+    async (input: string | URL | Request, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      urls.push(url);
+      return respond(url, init?.signal);
+    },
+  );
   return urls;
 }
 
