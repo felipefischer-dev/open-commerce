@@ -1,0 +1,4 @@
+# Revisor padrão: o GitHub pede a revisão dele (e o notifica) em todo PR.
+# A revisão não é obrigatória. Para mantê-la assim, não ative
+# "Require review from Code Owners" na proteção da main.
+* @christiancuri
